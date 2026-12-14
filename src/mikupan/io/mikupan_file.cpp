@@ -137,6 +137,24 @@ static std::filesystem::path MikuPan_GetDataRoot()
 #endif
 }
 
+extern "C" bool MikuPan_GetActiveDataRootPath(char *buffer, size_t buffer_size)
+{
+    if (buffer == nullptr || buffer_size == 0)
+    {
+        return false;
+    }
+
+    const std::string path = MikuPan_PathUtf8(MikuPan_GetDataRoot());
+    if (path.size() + 1 > buffer_size)
+    {
+        buffer[0] = '\0';
+        return false;
+    }
+
+    std::memcpy(buffer, path.c_str(), path.size() + 1);
+    return true;
+}
+
 #ifdef __ANDROID__
 static bool MikuPan_IsAndroidContentUriString(const std::string& path)
 {

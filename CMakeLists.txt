@@ -465,6 +465,31 @@ add_custom_target(mikupan_data_headers
 )
 message(STATUS "MikuPan data headers: ${MIKUPAN_DATA_SOURCE_DIR}")
 
+set(MIKUPAN_XBOX_SOURCES
+        src/mikupan/xbox/mikupan_xbox_platform.cpp
+        src/mikupan/xbox/mikupan_xdvdfs.cpp
+        src/mikupan/xbox/mikupan_xbox_armored_action.cpp
+        src/mikupan/xbox/mikupan_xbox_armored_assets.cpp
+        src/mikupan/xbox/mikupan_xbox_component_import.cpp
+        src/mikupan/xbox/mikupan_xbox_gallery_assets.cpp
+        src/mikupan/xbox/mikupan_xbox_hint.cpp
+        src/mikupan/xbox/mikupan_xbox_import.cpp
+        src/mikupan/xbox/mikupan_xbox_ending.cpp
+        src/mikupan/xbox/mikupan_xbox_ghost.cpp
+        src/mikupan/xbox/mikupan_xbox_character_cache.cpp
+        src/mikupan/xbox/mikupan_xbox_character_decode.cpp
+        src/mikupan/xbox/mikupan_xbox_character_mesh_source.cpp
+        src/mikupan/xbox/mikupan_xbox_character_mesh_layout.cpp
+        src/mikupan/xbox/mikupan_xbox_character_mesh_packets.cpp
+        src/mikupan/xbox/mikupan_xbox_character_model_build.cpp
+        src/mikupan/xbox/mikupan_xbox_character_runtime_models.cpp
+        src/mikupan/xbox/mikupan_xbox_character_scene_source.cpp
+        src/mikupan/xbox/mikupan_xbox_character_texture_build.cpp
+        src/mikupan/xbox/mikupan_xbox_player.cpp
+        src/mikupan/xbox/mikupan_xbox_texture.cpp
+        src/mikupan/xbox/mikupan_xbox_scene.cpp
+)
+
 if(ANDROID)
     add_library(MikuPan SHARED ${MIKUPAN_SOURCES})
     set_target_properties(MikuPan PROPERTIES OUTPUT_NAME main)
@@ -472,31 +497,22 @@ else()
     add_executable(MikuPan ${MIKUPAN_SOURCES} ${APP_ICON_RESOURCE_WINDOWS})
     if(WIN32)
         set_target_properties(MikuPan PROPERTIES WIN32_EXECUTABLE TRUE)
-        target_sources(MikuPan PRIVATE
-                src/mikupan/xbox/mikupan_xdvdfs.cpp
-                src/mikupan/xbox/mikupan_xbox_armored_action.cpp
-                src/mikupan/xbox/mikupan_xbox_armored_assets.cpp
-                src/mikupan/xbox/mikupan_xbox_component_import.cpp
-                src/mikupan/xbox/mikupan_xbox_gallery_assets.cpp
-                src/mikupan/xbox/mikupan_xbox_hint.cpp
-                src/mikupan/xbox/mikupan_xbox_import.cpp
-                src/mikupan/xbox/mikupan_xbox_ending.cpp
-                src/mikupan/xbox/mikupan_xbox_ghost.cpp
-                src/mikupan/xbox/mikupan_xbox_character_cache.cpp
-                src/mikupan/xbox/mikupan_xbox_character_decode.cpp
-                src/mikupan/xbox/mikupan_xbox_character_mesh_source.cpp
-                src/mikupan/xbox/mikupan_xbox_character_mesh_layout.cpp
-                src/mikupan/xbox/mikupan_xbox_character_mesh_packets.cpp
-                src/mikupan/xbox/mikupan_xbox_character_model_build.cpp
-                src/mikupan/xbox/mikupan_xbox_character_runtime_models.cpp
-                src/mikupan/xbox/mikupan_xbox_character_scene_source.cpp
-                src/mikupan/xbox/mikupan_xbox_character_texture_build.cpp
-                src/mikupan/xbox/mikupan_xbox_player.cpp
-                src/mikupan/xbox/mikupan_xbox_texture.cpp
-                src/mikupan/xbox/mikupan_xbox_scene.cpp
-        )
-        include(disc_import)
     endif()
+endif()
+
+# Japanese Xbox assets are imported on desktop Windows and on Android.
+if(WIN32 OR ANDROID)
+    target_sources(MikuPan PRIVATE ${MIKUPAN_XBOX_SOURCES})
+endif()
+
+if(ANDROID)
+    target_sources(MikuPan PRIVATE
+            src/mikupan/xbox/mikupan_xbox_android_prepare.cpp
+    )
+endif()
+
+if(WIN32)
+    include(disc_import)
 endif()
 add_dependencies(MikuPan mikupan_data_headers)
 add_dependencies(MikuPan compile_shaders)

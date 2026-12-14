@@ -13,7 +13,7 @@ inline constexpr std::size_t ArmoredModelBytes = 169168;
 inline constexpr int ArmoredDamageWidth = 256;
 inline constexpr int ArmoredDamageHeight = 256;
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 bool ReadArmoredModel(std::vector<std::uint8_t>& bytes, std::string& error);
 bool PrepareArmoredDamageSource(const std::filesystem::path& binary);
 

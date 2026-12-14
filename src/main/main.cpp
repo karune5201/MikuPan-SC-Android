@@ -47,6 +47,10 @@
 #include "mikupan/xbox/mikupan_xdvdfs.h"
 #endif
 #include "os/eeiop/se_cmd.h"
+#if defined(__ANDROID__)
+/* Imports the Japanese Xbox extras once the PlayStation 2 data is accepted. */
+extern "C" void MikuPanXbox_PrepareAndroidExtras(void);
+#endif
 #ifdef _WIN32
 #include "mikupan/io/mikupan_disc_import.h"
 
@@ -475,6 +479,10 @@ static int MikuPan_TryInitializeGame(void)
     {
         return 0;
     }
+
+#if defined(__ANDROID__)
+    MikuPanXbox_PrepareAndroidExtras();
+#endif
 
 #if defined(_WIN32) && !defined(BUILD_EU_VERSION)
     if (StartXboxPreparation())

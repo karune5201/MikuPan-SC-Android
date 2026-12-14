@@ -19,13 +19,13 @@ inline constexpr std::string_view GalleryCacheRelativePath = ".mikupan-xbox/gall
 
 GalleryImportResult PrepareGalleryAssets(const std::filesystem::path& binary,
                                           const std::filesystem::path& cache_directory);
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 bool FatalStoryAssetsReady();
 #else
 inline bool FatalStoryAssetsReady() { return false; }
 #endif
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 bool GalleryAssetsReady();
 bool GalleryScrollReady();
 std::string GalleryAssetFileName(std::size_t index);

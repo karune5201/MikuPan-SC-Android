@@ -5,7 +5,7 @@
 
 namespace MikuPan::Xbox
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 enum class PreparedMikuLoadResult { UseClassic, Loaded, WaitForUsers };
 
 bool PreparedMikuModelsAvailable();

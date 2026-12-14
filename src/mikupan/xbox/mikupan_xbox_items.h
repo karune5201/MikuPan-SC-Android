@@ -8,7 +8,7 @@ namespace MikuPanXbox
 inline constexpr std::size_t MapItemPlacementsSaveOffset = 50;
 inline constexpr std::size_t ExtraMapItemCount = 7;
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 void PrepareXboxMapItems(const std::filesystem::path& binary);
 bool XboxMapItemsReady();
 #endif

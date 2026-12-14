@@ -11,9 +11,7 @@
 #include "mikupan_xbox_items.h"
 #include "mikupan_xdvdfs.h"
 
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
+#include "mikupan_xbox_platform.h"
 
 extern "C" {
 #include <libavutil/mem.h>
@@ -300,13 +298,12 @@ bool WriteCache(const fs::path& destination, std::span<const std::uint8_t> bytes
         return false;
     }
     auto temporary = destination;
-    temporary += L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+    temporary += "." + std::to_string(CurrentProcessId()) + ".tmp";
 
     std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
     file.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     file.close();
-    if (file && MoveFileExW(temporary.c_str(), destination.c_str(),
-                           MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (file && ReplaceFileAtomically(temporary, destination)) {
         return true;
     }
     fs::remove(temporary, error);

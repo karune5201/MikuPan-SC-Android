@@ -8,7 +8,7 @@
 
 namespace MikuPanXbox
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 void PrepareFatalCandleHintSource(const std::filesystem::path& binary);
 bool FatalCandleHintReady();
 std::span<const std::uint8_t> FatalCandleHintRgba();

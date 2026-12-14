@@ -1,10 +1,5 @@
-#define WIN32_LEAN_AND_MEAN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-
 #include "mikupan_xbox_component_import.h"
+#include "mikupan_xbox_platform.h"
 #include "mikupan_xdvdfs.h"
 
 extern "C"
@@ -254,8 +249,8 @@ bool WriteFileAtomically(const fs::path& destination,
     }
 
     auto temporary = destination;
-    temporary += L"." + std::to_wstring(GetCurrentProcessId()) + L"." +
-                 std::to_wstring(write_sequence.fetch_add(1)) + L".tmp";
+    temporary += "." + std::to_string(CurrentProcessId()) + "." +
+                 std::to_string(write_sequence.fetch_add(1)) + ".tmp";
     std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
     file.write(reinterpret_cast<const char*>(bytes.data()),
                static_cast<std::streamsize>(bytes.size()));
@@ -269,15 +264,14 @@ bool WriteFileAtomically(const fs::path& destination,
         return false;
     }
 
-    if (MoveFileExW(temporary.c_str(), destination.c_str(),
-                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    int system_error = 0;
+    if (ReplaceFileAtomically(temporary, destination, &system_error))
         return true;
 
     if (error_message != nullptr)
     {
-        const DWORD system_error = GetLastError();
         *error_message = "Could not atomically install Xbox component cache file " +
-                         destination.string() + " (Windows error " +
+                         destination.string() + " (error " +
                          std::to_string(system_error) + ").";
     }
     fs::remove(temporary, error);

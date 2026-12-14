@@ -55,7 +55,7 @@ struct HiddenGhostPlacement
     sceVu0FVECTOR photo_center;
 };
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 void PrepareGhostSources(const std::filesystem::path& binary);
 bool GhostSourcesReady();
 std::span<HiddenGhostPlacement> HiddenGhostPlacements();
