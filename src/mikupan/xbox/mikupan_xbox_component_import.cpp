@@ -186,11 +186,6 @@ bool CacheIsValid(const fs::path& cache_directory,
     return true;
 }
 
-bool IsMissingPathError(DWORD error)
-{
-    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
-}
-
 bool HasUnsafeCachePath(const fs::path& binary,
                         const fs::path& cache_directory,
                         std::span<const ComponentSourceFile> files)
@@ -205,19 +200,20 @@ bool HasUnsafeCachePath(const fs::path& binary,
             return true;
     }
 
+    // Reject any component that redirects elsewhere: symlinks on POSIX play the
+    // role Windows reparse points do, so a cache entry never escapes `binary`.
     const auto has_reparse_component = [&binary](const fs::path& relative_path) {
         fs::path current = binary;
         for (const auto& component : relative_path)
         {
             current /= component;
-            const DWORD attributes = GetFileAttributesW(current.c_str());
-            if (attributes == INVALID_FILE_ATTRIBUTES)
-            {
-                if (IsMissingPathError(GetLastError()))
-                    break;
+            std::error_code link_error;
+            const fs::file_status status = fs::symlink_status(current, link_error);
+            if (link_error == std::errc::no_such_file_or_directory)
+                break;
+            if (link_error)
                 return true;
-            }
-            if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+            if (fs::is_symlink(status))
                 return true;
         }
         return false;
