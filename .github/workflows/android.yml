@@ -31,18 +31,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK tools
-        uses: android-actions/setup-android@v3
-
       - name: Install Android SDK packages
+        env:
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
-          command -v sdkmanager
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools"
-          sdkmanager "platforms;android-35"
-          sdkmanager "build-tools;35.0.0"
-          sdkmanager "cmake;3.22.1"
-          sdkmanager "ndk;${ANDROID_NDK_VERSION}"
+          SDKMANAGER="$(find "${ANDROID_SDK_ROOT}/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "${SDKMANAGER}"
+          echo "Using ${SDKMANAGER}"
+          yes | "${SDKMANAGER}" --licenses >/dev/null || true
+          "${SDKMANAGER}" "platform-tools"
+          "${SDKMANAGER}" "platforms;android-35"
+          "${SDKMANAGER}" "build-tools;35.0.0"
+          "${SDKMANAGER}" "cmake;3.22.1"
+          "${SDKMANAGER}" "ndk;${ANDROID_NDK_VERSION}"
 
       - name: Install host build dependencies
         run: |
