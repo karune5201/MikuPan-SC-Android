@@ -466,7 +466,10 @@ add_custom_target(mikupan_data_headers
 message(STATUS "MikuPan data headers: ${MIKUPAN_DATA_SOURCE_DIR}")
 
 if(ANDROID)
-    add_library(MikuPan SHARED ${MIKUPAN_SOURCES})
+    add_library(MikuPan SHARED
+            ${MIKUPAN_SOURCES}
+            src/mikupan/xbox/mikupan_xbox_import.cpp
+    )
     set_target_properties(MikuPan PROPERTIES OUTPUT_NAME main)
 else()
     add_executable(MikuPan ${MIKUPAN_SOURCES} ${APP_ICON_RESOURCE_WINDOWS})
