@@ -691,7 +691,7 @@ void Rows(bool is_source)
         ImGui::BeginGroup();
         if (preview.description == "Unavailable save")
         {
-            ImGui::TextDisabled(MikuPan_Translate("Unavailable save"));
+            ImGui::TextDisabled("%s", MikuPan_Translate("Unavailable save"));
         }
         else if (preview.occupied)
         {
@@ -703,7 +703,7 @@ void Rows(bool is_source)
         }
         else
         {
-            ImGui::TextDisabled(MikuPan_Translate("Empty slot"));
+            ImGui::TextDisabled("%s", MikuPan_Translate("Empty slot"));
         }
         ImGui::EndGroup();
         ImGui::SetCursorPosY(row_top + 66);
@@ -1036,7 +1036,7 @@ void Draw(SDL_Window* window)
     {
         ImGui::TextUnformatted(MikuPan_Translate("Choose the original game's region"));
         ImGui::TextWrapped(
-            MikuPan_Translate("The output will use that release's save data and filenames."));
+            "%s", MikuPan_Translate("The output will use that release's save data and filenames."));
         ImGui::Spacing();
         const float width = ImGui::GetContentRegionAvail().x;
         const float height = std::max(60.f,
@@ -1076,7 +1076,7 @@ void Draw(SDL_Window* window)
         }
         ImGui::TextUnformatted(MikuPan_Translate("Choose the output format"));
         ImGui::TextWrapped(
-            MikuPan_Translate("Choose a format, then confirm the destination in the file picker "
+            "%s", MikuPan_Translate("Choose a format, then confirm the destination in the file picker "
             "to "
             "export immediately."));
         ImGui::Spacing();
@@ -1123,7 +1123,7 @@ void Draw(SDL_Window* window)
             format = 6;
         }
         ImGui::TextWrapped(
-            MikuPan_Translate("Save archives contain this game's selected saves, not a whole "
+            "%s", MikuPan_Translate("Save archives contain this game's selected saves, not a whole "
             "memory card."));
         if (format >= 0)
         {
