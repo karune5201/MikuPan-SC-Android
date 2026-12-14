@@ -31,22 +31,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools,platforms;android-35,build-tools;35.0.0,cmake;3.22.1,ndk;28.0.13004108
+      - name: Install Android SDK packages
+        env:
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        run: |
+          yes | "${ANDROID_SDK_ROOT}/cmdline-tools/16.0/bin/sdkmanager" --licenses >/dev/null || true
+          "${ANDROID_SDK_ROOT}/cmdline-tools/16.0/bin/sdkmanager" "platform-tools"
+          "${ANDROID_SDK_ROOT}/cmdline-tools/16.0/bin/sdkmanager" "platforms;android-35"
+          "${ANDROID_SDK_ROOT}/cmdline-tools/16.0/bin/sdkmanager" "build-tools;35.0.0"
+          "${ANDROID_SDK_ROOT}/cmdline-tools/16.0/bin/sdkmanager" "cmake;3.22.1"
+          "${ANDROID_SDK_ROOT}/cmdline-tools/16.0/bin/sdkmanager" "ndk;${ANDROID_NDK_VERSION}"
 
-      - name: Install build dependencies
+      - name: Install host build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build zip
 
       - name: Configure Android paths
         run: |
-          echo "ANDROID_HOME=${ANDROID_SDK_ROOT}" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
-          echo "${ANDROID_SDK_ROOT}/cmake/3.22.1/bin" >> "$GITHUB_PATH"
-          echo "${ANDROID_SDK_ROOT}/build-tools/35.0.0" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "/usr/local/lib/android/sdk/cmake/3.22.1/bin" >> "$GITHUB_PATH"
+          echo "/usr/local/lib/android/sdk/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Verify Android FFmpeg inputs
         run: |
