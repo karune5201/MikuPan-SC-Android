@@ -33,18 +33,18 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+            cmake;3.22.1
+            ndk;28.0.13004108
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build zip
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-${ANDROID_TARGET_SDK}" \
-            "build-tools;35.0.0" \
-            "cmake;3.22.1" \
-            "ndk;${ANDROID_NDK_VERSION}"
 
       - name: Configure Android paths
         run: |
