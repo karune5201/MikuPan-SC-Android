@@ -25,9 +25,17 @@ bool FatalStoryAssetsReady();
 inline bool FatalStoryAssetsReady() { return false; }
 #endif
 
+#ifdef _WIN32
 bool GalleryAssetsReady();
 bool GalleryScrollReady();
 std::string GalleryAssetFileName(std::size_t index);
 bool IsGalleryAssetFileName(std::string_view name);
+#else
+// Xbox asset importing is currently implemented only on Windows.
+inline bool GalleryAssetsReady() { return false; }
+inline bool GalleryScrollReady() { return false; }
+inline std::string GalleryAssetFileName(std::size_t) { return {}; }
+inline bool IsGalleryAssetFileName(std::string_view) { return false; }
+#endif
 
 } // namespace MikuPan::Xbox
