@@ -135,8 +135,14 @@ static int BuildShaderBytecodePath(const char *source_path,
         return 0;
     }
 
+#ifdef __ANDROID__
+    written = snprintf(out_path, (size_t)out_path_size,
+                       "assets://%s", relative_path);
+    return written >= 0 && written < out_path_size;
+#else
     return MikuPan_ResolveBasePath(relative_path, out_path,
                                    (size_t)out_path_size);
+#endif
 }
 
 static Uint8 *ReadShaderBytecode(const char *path,
