@@ -1,6 +1,6 @@
 #include "mikupan_xbox_hint.h"
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 
 #include "mikupan_xbox_component_import.h"
 #include "mikupan_xbox_gallery_assets.h"

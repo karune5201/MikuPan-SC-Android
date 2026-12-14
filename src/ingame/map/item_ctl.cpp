@@ -21,7 +21,7 @@
 #include <algorithm>
 #include <array>
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 #include "mikupan/xbox/mikupan_xbox_component_import.h"
 #include <SDL3/SDL.h>
 #include <bit>
@@ -209,7 +209,7 @@ void MarkMapItemCollected(unsigned index)
 }
 } // namespace
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 void MikuPanXbox::PrepareXboxMapItems(const std::filesystem::path& binary)
 {
     using namespace MikuPan::Xbox;
