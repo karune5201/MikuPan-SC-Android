@@ -1,0 +1,88 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+
+    env:
+      ANDROID_NDK_VERSION: 28.0.13004108
+      ANDROID_ABI: arm64-v8a
+      ANDROID_PLATFORM: android-21
+      ANDROID_TARGET_SDK: '35'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build zip
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-${ANDROID_TARGET_SDK}" \
+            "build-tools;35.0.0" \
+            "cmake;3.22.1" \
+            "ndk;${ANDROID_NDK_VERSION}"
+
+      - name: Configure Android paths
+        run: |
+          echo "ANDROID_HOME=${ANDROID_SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "${ANDROID_SDK_ROOT}/cmake/3.22.1/bin" >> "$GITHUB_PATH"
+          echo "${ANDROID_SDK_ROOT}/build-tools/35.0.0" >> "$GITHUB_PATH"
+
+      - name: Verify Android FFmpeg inputs
+        run: |
+          test -f extern/ffmpeg-android/${ANDROID_ABI}/include/libavcodec/avcodec.h
+          test -f extern/ffmpeg-android/${ANDROID_ABI}/lib/libffmpeg.so
+          file extern/ffmpeg-android/${ANDROID_ABI}/lib/libffmpeg.so
+
+      - name: Configure CMake
+        run: |
+          cmake -S . -B build-android \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="${ANDROID_ABI}" \
+            -DANDROID_PLATFORM="${ANDROID_PLATFORM}" \
+            -DANDROID_STL=c++_shared \
+            -DSDL_ANDROID_HOME="${ANDROID_HOME}" \
+            -DMIKUPAN_ANDROID_APK=ON \
+            -DMIKUPAN_COMPILE_SHADERS=OFF \
+            -DMIKUPAN_ANDROID_FFMPEG_ROOT="${GITHUB_WORKSPACE}/extern/ffmpeg-android"
+
+      - name: Build APK
+        run: |
+          cmake --build build-android \
+            --target MikuPan-apk \
+            --parallel 2
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MikuPan-Android-${{ env.ANDROID_ABI }}
+          path: build-android/MikuPan.apk
+          if-no-files-found: error
+          retention-days: 14
