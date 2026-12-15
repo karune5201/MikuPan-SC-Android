@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <vector>
+#include <SDL3/SDL_iostream.h>
 
 class MikupanAudioDecoder {
 public:
@@ -43,7 +44,7 @@ private:
     void convertRawToPCM();
 
 private:
-    std::FILE* file_ = nullptr;
+    SDL_IOStream* file_ = nullptr;
     bool eof_ = false;
 
     bool haveHeader_ = false;

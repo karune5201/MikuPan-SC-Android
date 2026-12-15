@@ -129,6 +129,7 @@ void MikuPan_QueueLegacyControllerButton(int logical_button);
 /// Android touch controls use these helpers to emulate a controller button.
 void MikuPan_AndroidTouchButton(int logical_button, int down);
 void MikuPan_AndroidTouchReset(void);
+void MikuPan_AndroidTouchSetStick(int axis, float value);
 void MikuPan_ControllerResetBindings(void);
 void MikuPan_ResetKeyboardMappings(void);
 void MikuPan_ResetGamepadMappings(void);

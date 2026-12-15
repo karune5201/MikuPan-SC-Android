@@ -96,6 +96,7 @@ static int legacy_mouse_pending_moved = 0;
 static int legacy_mouse_pending_wheel = 0;
 static int legacy_mouse_queued_buttons[MIKUPAN_CONTROLLER_LOGICAL_COUNT] = {};
 static int android_touch_buttons[MIKUPAN_CONTROLLER_LOGICAL_COUNT] = {};
+static float android_touch_sticks[MIKUPAN_STICK_COUNT] = {};
 static MikuPan_LegacyMouseState legacy_mouse_state = {};
 static float legacy_mouse_previous_x = 0.0f;
 static float legacy_mouse_previous_y = 0.0f;
@@ -751,6 +752,13 @@ void MikuPan_AndroidTouchButton(int logical_button, int down)
 void MikuPan_AndroidTouchReset(void)
 {
     std::fill_n(android_touch_buttons, MIKUPAN_CONTROLLER_LOGICAL_COUNT, 0);
+    std::fill_n(android_touch_sticks, MIKUPAN_STICK_COUNT, 0.0f);
+}
+
+void MikuPan_AndroidTouchSetStick(int axis, float value)
+{
+    if (axis >= 0 && axis < MIKUPAN_STICK_COUNT)
+        android_touch_sticks[axis] = value;
 }
 
 void MikuPan_InputBindingCaptureReset(void)
@@ -1728,9 +1736,19 @@ int MikuPan_ReadController(unsigned char *rdata)
         int keyboard_def = keyboard_value - stick_center;
         if (keyboard_def < 0) keyboard_def = -keyboard_def;
 
+        const float touch_scaled = android_touch_sticks[i] * 127.0f;
+        int touch_value = stick_center + static_cast<int>(
+            touch_scaled >= 0.0f ? touch_scaled + 0.5f : touch_scaled - 0.5f);
+        if (touch_value < 0) touch_value = 0;
+        if (touch_value > 255) touch_value = 255;
+        int touch_def = touch_value - stick_center;
+        if (touch_def < 0) touch_def = -touch_def;
+
+        const int best_value = touch_def > gamepad_def && touch_def >= keyboard_def
+            ? touch_value
+            : (gamepad_def >= keyboard_def ? gamepad_value : keyboard_value);
         rdata[mikupan_stick_rdata_byte[i]] =
-            (unsigned char) (gamepad_def >= keyboard_def ? gamepad_value
-                                                         : keyboard_value);
+            (unsigned char) best_value;
     }
 
     return 1;

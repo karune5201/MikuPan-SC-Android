@@ -6,6 +6,7 @@
 #include "cimgui.h"
 #include "main/glob.h"
 #include "mikupan/io/mikupan_controller.h"
+#include "mikupan/ui/mikupan_android_touch.h"
 #include "mikupan/io/mikupan_file_c.h"
 #include "mikupan/mikupan_screenshot.h"
 #include "mikupan/rendering/mikupan_baked_texture.h"
@@ -22,6 +23,7 @@
 #include <string.h>
 #ifdef __ANDROID__
 #include <SDL3/SDL_cpuinfo.h>
+#include <SDL3/SDL_gamepad.h>
 #endif
 
 // -- Backend wrappers (defined in mikupan_ui.cpp) ----------------------------
@@ -82,6 +84,7 @@ void MikuPan_InitUi(SDL_Window* window)
 void MikuPan_RenderUi(void)
 {
 #ifdef __ANDROID__
+    MikuPan_AndroidPadRender();
     // Draw after the other UI so this entry is available on every game screen.
     const float scale = MikuPan_UiThemeGetDisplayScale();
     const float size = 30.0f * (scale > 0.0f ? scale : 1.0f);
@@ -89,11 +92,27 @@ void MikuPan_RenderUi(void)
     igSetNextWindowPos(ImVec2{touch_io->DisplaySize.x - size * 1.8f, size * 1.6f},
                        ImGuiCond_Always, ImVec2{0, 0});
     igBegin("##android-menu", NULL, ImGuiWindowFlags_NoDecoration
-        | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
-    if (igButton("...##menu", ImVec2{size, size}))
+        | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize
+        | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
+    ImVec2 origin = igGetCursorScreenPos();
+    if (igInvisibleButton("##settings-icon", ImVec2{size, size}, 0)
+        && igIsMouseReleased_Nil(ImGuiMouseButton_Left))
     {
         show_menu_bar = !show_menu_bar;
         MikuPan_ClearGameplayInput();
+    }
+    ImDrawList *draw = igGetWindowDrawList();
+    const ImVec2 center{origin.x + size * 0.5f, origin.y + size * 0.5f};
+    const ImU32 color = igIsItemActive() ? 0xFFF2D5A1 : 0xFFE8E8E8;
+    ImDrawList_AddCircleFilled(draw, center, size * 0.46f, 0x99201C18, 32);
+    // Three sliders stay crisp at every DPI without relying on icon fonts.
+    for (int row = 0; row < 3; ++row)
+    {
+        const float y = origin.y + size * (0.30f + row * 0.20f);
+        const float x = origin.x + size * (row == 1 ? 0.62f : 0.38f);
+        ImDrawList_AddLine(draw, ImVec2{origin.x + size * 0.23f, y},
+            ImVec2{origin.x + size * 0.77f, y}, color, size * 0.045f, 0);
+        ImDrawList_AddCircleFilled(draw, ImVec2{x, y}, size * 0.065f, color, 12);
     }
     igEnd();
 #endif
@@ -346,7 +365,10 @@ static int MikuPan_UiGamepadMenuShortcutPressed(void)
 void MikuPan_UiHandleShortcuts(void)
 {
     if (igIsKeyPressed_Bool(ImGuiKey_F1, 0)
-        || MikuPan_UiGamepadMenuShortcutPressed())
+#ifndef __ANDROID__
+        || MikuPan_UiGamepadMenuShortcutPressed()
+#endif
+        )
     {
         show_menu_bar = !show_menu_bar;
         MikuPan_ClearGameplayInput();
