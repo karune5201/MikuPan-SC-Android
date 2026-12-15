@@ -107,7 +107,7 @@ void MikuPan_RenderUi(void)
         const float y = origin.y + size * (0.30f + row * 0.20f);
         const float x = origin.x + size * (row == 1 ? 0.62f : 0.38f);
         ImDrawList_AddLine(draw, ImVec2{origin.x + size * 0.23f, y},
-            ImVec2{origin.x + size * 0.77f, y}, color, size * 0.045f);
+            ImVec2{origin.x + size * 0.77f, y}, color, size * 0.045f, 0);
         ImDrawList_AddCircleFilled(draw, ImVec2{x, y}, size * 0.065f, color, 12);
     }
     igEnd();
