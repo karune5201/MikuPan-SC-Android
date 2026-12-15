@@ -16,6 +16,7 @@
 #include "mikupan_ui_debug.h"
 #include "mikupan_ui_settings.h"
 #include "mikupan_ui_theme.h"
+#include "mikupan_rml_options.h"
 #include "mikupan_version.h"
 #include <stdio.h>
 #include <string.h>
@@ -53,6 +54,12 @@ int MikuPan_UiIsMenuOpen(void)
     return show_menu_bar != 0 || MikuPanUiSaves::IsOpen();
 }
 
+void MikuPan_UiCloseMenu(void)
+{
+    show_menu_bar = 0;
+    MikuPan_ClearGameplayInput();
+}
+
 void MikuPan_InitUi(SDL_Window* window)
 {
     ui_window = window;
@@ -71,6 +78,28 @@ void MikuPan_InitUi(SDL_Window* window)
 
 void MikuPan_RenderUi(void)
 {
+#ifdef __ANDROID__
+    // Draw after the other UI so this entry is available on every game screen.
+    const float scale = MikuPan_UiThemeGetDisplayScale();
+    const float size = 48.0f * (scale > 0.0f ? scale : 1.0f);
+    ImGuiIO* touch_io = igGetIO_Nil();
+    igSetNextWindowPos(ImVec2{touch_io->DisplaySize.x - size * 3.2f, size * 1.1f},
+                       ImGuiCond_Always, ImVec2{0, 0});
+    igBegin("##android-menu", NULL, ImGuiWindowFlags_NoDecoration
+        | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+    if (igButton(show_menu_bar ? "关闭菜单" : "功能菜单", ImVec2{size * 2.5f, size}))
+    {
+        show_menu_bar = !show_menu_bar;
+        MikuPan_ClearGameplayInput();
+    }
+    if (show_menu_bar && igButton("游戏设置", ImVec2{size * 2.5f, size}))
+    {
+        show_menu_bar = 0;
+        MikuPan_ClearGameplayInput();
+        MikuPan_RmlOptionsOpenInGame();
+    }
+    igEnd();
+#endif
     igRender();
     ImGuiIO* io = igGetIO_Nil();
     MikuPan_GPUSetViewport(0, 0, (int) io->DisplaySize.x,

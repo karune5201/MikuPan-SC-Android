@@ -22,6 +22,7 @@
 #include "mikupan/rendering/mikupan_font_textures.h"
 
 #define SDL_MAIN_USE_CALLBACKS 1  /* use the callbacks instead of main() */
+#include "mikupan/ui/mikupan_rml_options.h"
 #include "iop/adpcm/iopadpcm.h"
 #include "iop/iopmain.h"
 #include "mikupan/io/mikupan_controller.h"
@@ -620,14 +621,21 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
     }
 
 #ifdef __ANDROID__
-    if (event->type == SDL_EVENT_FINGER_DOWN)
-        MikuPan_AndroidTouchUpdate(event->tfinger, 1);
-    else if (event->type == SDL_EVENT_FINGER_MOTION)
-        MikuPan_AndroidTouchUpdate(event->tfinger, 1);
-    else if (event->type == SDL_EVENT_FINGER_UP)
-        MikuPan_AndroidTouchUpdate(event->tfinger, 0);
-    else if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST)
+    if (MikuPan_UiIsMenuOpen() || MikuPan_RmlOptionsIsOpen())
+    {
         MikuPan_AndroidTouchClear();
+    }
+    else
+    {
+        if (event->type == SDL_EVENT_FINGER_DOWN)
+            MikuPan_AndroidTouchUpdate(event->tfinger, 1);
+        else if (event->type == SDL_EVENT_FINGER_MOTION)
+            MikuPan_AndroidTouchUpdate(event->tfinger, 1);
+        else if (event->type == SDL_EVENT_FINGER_UP)
+            MikuPan_AndroidTouchUpdate(event->tfinger, 0);
+        else if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST)
+            MikuPan_AndroidTouchClear();
+    }
 #endif
 
     if (event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
@@ -646,6 +654,18 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
     if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat
         && event->key.key == SDLK_AC_BACK)
     {
+        if (MikuPan_RmlOptionsIsOpen())
+        {
+            MikuPan_RmlOptionsHandleCancel();
+            MikuPan_AndroidTouchClear();
+            return SDL_APP_CONTINUE;
+        }
+        if (MikuPan_UiIsMenuOpen())
+        {
+            MikuPan_UiCloseMenu();
+            MikuPan_AndroidTouchClear();
+            return SDL_APP_CONTINUE;
+        }
         MikuPan_QueueLegacyControllerButton(MIKUPAN_CONTROLLER_TRIANGLE);
         MikuPan_ClearGameplayInput();
     }
