@@ -1544,6 +1544,17 @@ bool MikuPan_ResolveBasePath(const char* path, char* buffer, size_t buffer_size)
     }
 
     std::string asset_path;
+// Bundled resources are APK assets even though SDL_GetBasePath() may return
+// the application's private directory on Android.
+#ifdef __ANDROID__
+    if (std::strncmp(path, "resources/", 10) == 0)
+    {
+        const std::string bundled = std::string("assets://") + path;
+        if (bundled.size() + 1 > buffer_size) return false;
+        std::memcpy(buffer, bundled.c_str(), bundled.size() + 1);
+        return true;
+    }
+#endif
     if (MikuPan_IsSdlAssetPath(path, &asset_path))
     {
         if (asset_path.length() + 1 > buffer_size)

@@ -288,14 +288,26 @@ const char *MikuPan_GetChineseUiFont(void)
         }
 #endif
         char fallback[1024];
-        if (MikuPan_ResolveBasePath("resources/fonts/NotoSansSC-Regular.ttf",
+#ifdef __ANDROID__
+        const char *fallback_font = "resources/fonts/LXGWWenKai-Medium.ttf";
+#else
+        const char *fallback_font = "resources/fonts/NotoSansSC-Regular.ttf";
+#endif
+        if (MikuPan_ResolveBasePath(fallback_font,
                                     fallback, sizeof(fallback)))
         {
+#ifdef __ANDROID__
+            if (MikuPan_GetFileSize(fallback) > 0)
+            {
+                return fallback;
+            }
+#else
             std::error_code error;
             if (fs::is_regular_file(fallback, error))
             {
                 return fallback;
             }
+#endif
         }
         return {};
     }();

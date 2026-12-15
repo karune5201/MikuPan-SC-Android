@@ -190,10 +190,22 @@ static void MikuPan_LoadUiFonts(void)
                     continue;
                 }
                 merge->DstFont = ui_fonts[i];
+#ifdef __ANDROID__
+                const u_int bytes = MikuPan_GetFileSize(chinese_font);
+                void *data = bytes > 0 ? malloc(bytes) : nullptr;
+                if (data)
+                {
+                    MikuPan_ReadFullFile(chinese_font, static_cast<char *>(data));
+                    ImFontAtlas_AddFontFromMemoryTTF(io->Fonts, data, (int)bytes,
+                        i == 0 ? ui_font_default_size : ui_font_regular_size,
+                        merge, nullptr);
+                }
+#else
                 ImFontAtlas_AddFontFromFileTTF(
                     io->Fonts, chinese_font,
                     i == 0 ? ui_font_default_size : ui_font_regular_size,
                     merge, nullptr);
+#endif
             }
             ImFontConfig_destroy(merge);
         }

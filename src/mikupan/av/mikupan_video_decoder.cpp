@@ -2,6 +2,10 @@
 #include "mikupan/debug/mikupan_logging.h"
 #include <cstdio>
 #include <string>
+#ifdef __ANDROID__
+#include <SDL3/SDL_cpuinfo.h>
+#include <algorithm>
+#endif
 
 #define VDBG(fmt, ...) info_log("[VIDEO] " fmt, ##__VA_ARGS__)
 
@@ -69,6 +73,12 @@ bool VideoDecoder::open(const char* path, const char** outErr)
 
     avcodec_parameters_to_context(dec, stream->codecpar);
 
+#ifdef __ANDROID__
+    dec->thread_count = std::clamp(SDL_GetNumLogicalCPUCores(), 1, 4);
+    dec->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
+    VDBG("CPU cores=%d, video decoder threads=%d, NEON=%d",
+         SDL_GetNumLogicalCPUCores(), dec->thread_count, SDL_HasNEON());
+#endif
     if (avcodec_open2(dec, codec, nullptr) < 0)
     {
         VDBG("Failed to open video decoder");
