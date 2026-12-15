@@ -4,13 +4,14 @@
 
 #include <algorithm>
 #include <cstring>
+#include "mikupan/io/mikupan_file_c.h"
 
 static constexpr uint8_t START_CODE[3] = {0x00, 0x00, 0x01};
 static constexpr uint8_t PRIVATE_STREAM1 = 0xBD;
 
 MikupanAudioDecoder::MikupanAudioDecoder(const char* path)
 {
-    file_ = std::fopen(path, "rb");
+    file_ = SDL_IOFromFile(MikuPan_GetSdlPath(path), "rb");
     if (!file_)
     {
         std::perror("MikupanAudioDecoder");
@@ -22,7 +23,7 @@ MikupanAudioDecoder::~MikupanAudioDecoder()
 {
     if (file_)
     {
-        std::fclose(file_);
+        SDL_CloseIO(file_);
     }
 }
 
@@ -33,7 +34,7 @@ bool MikupanAudioDecoder::readN(uint8_t* dst, size_t n)
         return true;
     }
 
-    if (std::fread(dst, 1, n, file_) != n)
+    if (SDL_ReadIO(file_, dst, n) != n)
     {
         eof_ = true;
         return false;
@@ -50,7 +51,7 @@ bool MikupanAudioDecoder::findStartCode(uint8_t sid)
 
     while (!eof_)
     {
-        size_t n = std::fread(buffer + carry, 1, READ_CHUNK, file_);
+        size_t n = SDL_ReadIO(file_, buffer + carry, READ_CHUNK);
         if (n == 0)
         {
             eof_ = true;
@@ -67,7 +68,7 @@ bool MikupanAudioDecoder::findStartCode(uint8_t sid)
                 size_t unread = total - (i + 4);
 
                 if (unread != 0
-                    && std::fseek(file_, -(long) unread, SEEK_CUR) != 0)
+                    && SDL_SeekIO(file_, -static_cast<Sint64>(unread), SDL_IO_SEEK_CUR) < 0)
                 {
                     eof_ = true;
                     return false;
@@ -129,7 +130,7 @@ bool MikupanAudioDecoder::readNextPrivateStream1PES()
 
     if (hdrLen)
     {
-        if (std::fseek(file_, hdrLen, SEEK_CUR))
+        if (SDL_SeekIO(file_, hdrLen, SDL_IO_SEEK_CUR) < 0)
         {
             return false;
         }

@@ -1,7 +1,10 @@
 #include "mikupan_video_decoder.h"
 #include "mikupan/debug/mikupan_logging.h"
+#include "mikupan/io/mikupan_file_c.h"
 #include <cstdio>
 #include <string>
+#include <cstring>
+#include <cerrno>
 #ifdef __ANDROID__
 #include <SDL3/SDL_cpuinfo.h>
 #include <algorithm>
@@ -26,6 +29,44 @@ static double ts_to_sec(int64_t ts, AVRational tb, double fallback)
     return ts * av_q2d(tb);
 }
 
+static int sdl_avio_read(void *opaque, uint8_t *buffer, int buffer_size)
+{
+    SDL_IOStream *input = static_cast<SDL_IOStream *>(opaque);
+    size_t n = SDL_ReadIO(input, buffer, static_cast<size_t>(buffer_size));
+    if (n == 0)
+    {
+        return SDL_GetIOStatus(input) == SDL_IO_STATUS_EOF
+                   ? AVERROR_EOF
+                   : AVERROR(EIO);
+    }
+    return static_cast<int>(n);
+}
+
+static int64_t sdl_avio_seek(void *opaque, int64_t offset, int whence)
+{
+    SDL_IOStream *input = static_cast<SDL_IOStream *>(opaque);
+    if (whence == AVSEEK_SIZE)
+    {
+        Sint64 current = SDL_TellIO(input);
+        Sint64 end = SDL_SeekIO(input, 0, SDL_IO_SEEK_END);
+        if (end < 0 || current < 0 || SDL_SeekIO(input, current, SDL_IO_SEEK_SET) < 0)
+            return AVERROR(EIO);
+        return end;
+    }
+
+    whence &= ~AVSEEK_FORCE;
+    SDL_IOWhence sdl_whence;
+    switch (whence)
+    {
+        case SEEK_SET: sdl_whence = SDL_IO_SEEK_SET; break;
+        case SEEK_CUR: sdl_whence = SDL_IO_SEEK_CUR; break;
+        case SEEK_END: sdl_whence = SDL_IO_SEEK_END; break;
+        default: return AVERROR(EINVAL);
+    }
+    Sint64 result = SDL_SeekIO(input, offset, sdl_whence);
+    return result < 0 ? AVERROR(EIO) : result;
+}
+
 bool VideoDecoder::open(const char* path, const char** outErr)
 {
     if (outErr)
@@ -33,16 +74,72 @@ bool VideoDecoder::open(const char* path, const char** outErr)
         *outErr = nullptr;
     }
 
-    VDBG("Opening file: %s", path);
+    VDBG("Opening file: %s", path ? path : "(null)");
 
-    int ret = avformat_open_input(&fmt, path, nullptr, nullptr);
+    const bool use_sdl_io = path != nullptr
+        && (std::strncmp(path, "content://", 10) == 0
+            || std::strncmp(path, "assets://", 9) == 0
+            || std::strncmp(path, "assets:/", 8) == 0);
+    int ret;
+    if (use_sdl_io)
+    {
+        input = SDL_IOFromFile(MikuPan_GetSdlPath(path), "rb");
+        if (!input)
+        {
+            VDBG("SDL_IOFromFile failed: %s", SDL_GetError());
+            if (outErr) *outErr = SDL_GetError();
+            close();
+            return false;
+        }
+        avioBuffer = static_cast<uint8_t *>(av_malloc(32 * 1024));
+        if (!avioBuffer)
+        {
+            if (outErr) *outErr = "AVIO buffer allocation failed";
+            close();
+            return false;
+        }
+        avio = avio_alloc_context(avioBuffer, 32 * 1024, 0, input,
+                                  sdl_avio_read, nullptr, sdl_avio_seek);
+        if (!avio)
+        {
+            if (outErr) *outErr = "AVIO context allocation failed";
+            close();
+            return false;
+        }
+        avio->seekable = AVIO_SEEKABLE_NORMAL;
+        fmt = avformat_alloc_context();
+        if (!fmt)
+        {
+            if (outErr) *outErr = "AVFormat context allocation failed";
+            close();
+            return false;
+        }
+        fmt->pb = avio;
+        fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+        AVFormatContext *opened = fmt;
+        ret = avformat_open_input(&opened, nullptr, nullptr, nullptr);
+        fmt = opened;
+    }
+    else
+    {
+        ret = avformat_open_input(&fmt, path, nullptr, nullptr);
+    }
     if (ret < 0)
     {
-        VDBG("avformat_open_input failed");
+        VDBG("avformat_open_input failed: %s", ff_err2str(ret).c_str());
+        if (outErr) *outErr = "avformat_open_input failed";
+        close();
         return false;
     }
 
-    avformat_find_stream_info(fmt, nullptr);
+    ret = avformat_find_stream_info(fmt, nullptr);
+    if (ret < 0)
+    {
+        VDBG("avformat_find_stream_info failed: %s", ff_err2str(ret).c_str());
+        if (outErr) *outErr = "avformat_find_stream_info failed";
+        close();
+        return false;
+    }
 
     VDBG("Stream dump:");
 
@@ -59,6 +156,8 @@ bool VideoDecoder::open(const char* path, const char** outErr)
     if (streamIndex < 0)
     {
         VDBG("No video stream found");
+        if (outErr) *outErr = "No video stream found";
+        close();
         return false;
     }
 
@@ -68,10 +167,21 @@ bool VideoDecoder::open(const char* path, const char** outErr)
     VDBG("Video stream index: %d", streamIndex);
 
     const AVCodec* codec = avcodec_find_decoder(stream->codecpar->codec_id);
+    if (!codec)
+    {
+        if (outErr) *outErr = "No decoder for video stream";
+        close();
+        return false;
+    }
 
     dec = avcodec_alloc_context3(codec);
 
-    avcodec_parameters_to_context(dec, stream->codecpar);
+    if (!dec || avcodec_parameters_to_context(dec, stream->codecpar) < 0)
+    {
+        if (outErr) *outErr = "Failed to configure video decoder";
+        close();
+        return false;
+    }
 
 #ifdef __ANDROID__
     dec->thread_count = std::clamp(SDL_GetNumLogicalCPUCores(), 1, 4);
@@ -82,6 +192,8 @@ bool VideoDecoder::open(const char* path, const char** outErr)
     if (avcodec_open2(dec, codec, nullptr) < 0)
     {
         VDBG("Failed to open video decoder");
+        if (outErr) *outErr = "Failed to open video decoder";
+        close();
         return false;
     }
 
@@ -93,6 +205,13 @@ bool VideoDecoder::open(const char* path, const char** outErr)
     sws = sws_getContext(w, h, dec->pix_fmt, w, h, AV_PIX_FMT_RGBA,
                          SWS_BILINEAR, nullptr, nullptr, nullptr);
 
+    if (!sws)
+    {
+        if (outErr) *outErr = "Failed to create pixel converter";
+        close();
+        return false;
+    }
+
     pkt = av_packet_alloc();
     frame = av_frame_alloc();
     rgba = av_frame_alloc();
@@ -100,6 +219,13 @@ bool VideoDecoder::open(const char* path, const char** outErr)
     int bufSize = av_image_get_buffer_size(AV_PIX_FMT_RGBA, w, h, 1);
 
     rgbaBuf = (uint8_t*) av_malloc(bufSize);
+
+    if (!pkt || !frame || !rgba || bufSize < 0 || !rgbaBuf)
+    {
+        if (outErr) *outErr = "Failed to allocate video frame buffers";
+        close();
+        return false;
+    }
 
     av_image_fill_arrays(rgba->data, rgba->linesize, rgbaBuf, AV_PIX_FMT_RGBA,
                          w, h, 1);
@@ -206,6 +332,7 @@ void VideoDecoder::close()
     if (rgbaBuf)
     {
         av_free(rgbaBuf);
+        rgbaBuf = nullptr;
     }
 
     if (sws)
@@ -221,6 +348,22 @@ void VideoDecoder::close()
     if (fmt)
     {
         avformat_close_input(&fmt);
+    }
+
+    if (avio)
+    {
+        av_freep(&avio->buffer);
+        avio_context_free(&avio);
+        avioBuffer = nullptr;
+    }
+    else if (avioBuffer)
+    {
+        av_freep(&avioBuffer);
+    }
+    if (input)
+    {
+        SDL_CloseIO(input);
+        input = nullptr;
     }
 
     fmt = nullptr;

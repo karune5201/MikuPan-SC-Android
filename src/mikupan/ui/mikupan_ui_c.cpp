@@ -89,11 +89,26 @@ void MikuPan_RenderUi(void)
     igSetNextWindowPos(ImVec2{touch_io->DisplaySize.x - size * 1.8f, size * 1.6f},
                        ImGuiCond_Always, ImVec2{0, 0});
     igBegin("##android-menu", NULL, ImGuiWindowFlags_NoDecoration
-        | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
-    if (igButton("...##menu", ImVec2{size, size}))
+        | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize
+        | ImGuiWindowFlags_NoSavedSettings);
+    ImVec2 origin = igGetCursorScreenPos();
+    if (igInvisibleButton("##settings-icon", ImVec2{size, size}, 0))
     {
         show_menu_bar = !show_menu_bar;
         MikuPan_ClearGameplayInput();
+    }
+    ImDrawList *draw = igGetWindowDrawList();
+    const ImVec2 center{origin.x + size * 0.5f, origin.y + size * 0.5f};
+    const ImU32 color = igIsItemActive() ? 0xFFF2D5A1 : 0xFFE8E8E8;
+    ImDrawList_AddCircleFilled(draw, center, size * 0.46f, 0x99201C18, 32);
+    // Three sliders stay crisp at every DPI without relying on icon fonts.
+    for (int row = 0; row < 3; ++row)
+    {
+        const float y = origin.y + size * (0.30f + row * 0.20f);
+        const float x = origin.x + size * (row == 1 ? 0.62f : 0.38f);
+        ImDrawList_AddLine(draw, ImVec2{origin.x + size * 0.23f, y},
+            ImVec2{origin.x + size * 0.77f, y}, color, size * 0.045f);
+        ImDrawList_AddCircleFilled(draw, ImVec2{x, y}, size * 0.065f, color, 12);
     }
     igEnd();
 #endif

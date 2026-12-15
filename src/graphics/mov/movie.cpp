@@ -571,12 +571,14 @@ static size_t audioBytesForMs(int ms)
 
 static size_t audioLowWater()
 {
-    return audioBytesForMs(250);
+    // Keep enough decoded audio to cover several movie ticks and Android
+    // mixer scheduling jitter, without buffering a large audible delay.
+    return audioBytesForMs(500);
 }
 
 static size_t audioHighWater()
 {
-    return audioBytesForMs(750);
+    return audioBytesForMs(1000);
 }
 
 static void applyMovieAudioGain(void)
@@ -1134,6 +1136,7 @@ static void initMovResolved(char *bsfilename, const char *local_path)
                      g_audio_state.channels);
 
             SDL_AudioSpec spec;
+            memset(&spec, 0, sizeof(spec));
             spec.freq = g_audio_state.rate;
             spec.format = SDL_AUDIO_S16;
             spec.channels = g_audio_state.channels;
@@ -1149,6 +1152,16 @@ static void initMovResolved(char *bsfilename, const char *local_path)
             }
             else
             {
+                SDL_AudioSpec device_spec = {};
+                int device_frames = 0;
+                if (SDL_GetAudioDeviceFormat(g_audio_state.device, &device_spec,
+                                             &device_frames))
+                {
+                    info_log("[AUDIO] movie source=%dHz/%dch device=%dHz/%dch frames=%d",
+                             spec.freq, spec.channels, device_spec.freq,
+                             device_spec.channels, device_frames);
+                }
+
                 g_audio_state.stream = SDL_CreateAudioStream(&spec, &spec);
 
                 if (!g_audio_state.stream)
@@ -1162,17 +1175,29 @@ static void initMovResolved(char *bsfilename, const char *local_path)
                 }
                 else
                 {
-                    SDL_BindAudioStream(g_audio_state.device,
-                                        g_audio_state.stream);
-                    applyMovieAudioGain();
-                    SDL_ResumeAudioDevice(g_audio_state.device);
-
-                    for (int i = 0; i < 8; i++)
+                    if (!SDL_BindAudioStream(g_audio_state.device,
+                                             g_audio_state.stream))
                     {
-                        feedAudio();
-                        if (audioQueuedBytes() >= audioLowWater())
+                        info_log("SDL_BindAudioStream failed: %s", SDL_GetError());
+                        SDL_DestroyAudioStream(g_audio_state.stream);
+                        g_audio_state.stream = NULL;
+                        SDL_CloseAudioDevice(g_audio_state.device);
+                        g_audio_state.device = 0;
+                        mikupan_decoder_close(g_audio_state.decoder);
+                        g_audio_state.decoder = NULL;
+                    }
+                    else
+                    {
+                        applyMovieAudioGain();
+                        SDL_ResumeAudioDevice(g_audio_state.device);
+
+                        for (int i = 0; i < 8; i++)
                         {
-                            break;
+                            feedAudio();
+                            if (audioQueuedBytes() >= audioLowWater())
+                            {
+                                break;
+                            }
                         }
                     }
                 }

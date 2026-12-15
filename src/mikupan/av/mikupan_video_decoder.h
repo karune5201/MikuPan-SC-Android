@@ -8,10 +8,14 @@ extern "C" {
 }
 
 #include <stdint.h>
+#include <SDL3/SDL_iostream.h>
 
 struct VideoDecoder
 {
     AVFormatContext *fmt = nullptr;
+    AVIOContext *avio = nullptr;
+    SDL_IOStream *input = nullptr;
+    uint8_t *avioBuffer = nullptr;
     AVCodecContext *dec = nullptr;
     SwsContext *sws = nullptr;
 
