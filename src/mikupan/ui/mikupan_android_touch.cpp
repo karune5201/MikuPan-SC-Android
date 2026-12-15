@@ -339,14 +339,6 @@ void NormalizeStick(float &vx, float &vy, float radius)
     }
     float n = len / radius;
     if (n > 1.0f) n = 1.0f;
-    const float dead = 0.12f;
-    if (n <= dead)
-    {
-        vx = 0.0f;
-        vy = 0.0f;
-        return;
-    }
-    n = (n - dead) / (1.0f - dead);
     vx = vx / len * n;
     vy = vy / len * n;
 }
@@ -385,20 +377,22 @@ void ApplyFingers(const ScreenInfo &sc)
             {
                 /* Floating stick: the base sits under the thumb where it
                  * landed, the knob follows the drag. */
+                /* Reference: aim divides the drag by scale*140/(opt*0.01),
+                 * i.e. 0.78 * half-size at the default sensitivity. */
                 const float radius = (it.behavior == B_MOVE)
-                    ? std::max(hw, hh) : std::max(hw, hh) * 0.30f;
+                    ? std::max(hw, hh) : std::max(hw, hh) * 0.78f;
                 float vx = f.x - f.start_x;
                 float vy = f.y - f.start_y;
                 NormalizeStick(vx, vy, radius);
                 if (it.behavior == B_MOVE)
                 {
                     MikuPan_AndroidTouchSetStick(MIKUPAN_STICK_LX, vx);
-                    MikuPan_AndroidTouchSetStick(MIKUPAN_STICK_LY, -vy);
+                    MikuPan_AndroidTouchSetStick(MIKUPAN_STICK_LY, vy);
                 }
                 else
                 {
                     MikuPan_AndroidTouchSetStick(MIKUPAN_STICK_RX, vx);
-                    MikuPan_AndroidTouchSetStick(MIKUPAN_STICK_RY, -vy);
+                    MikuPan_AndroidTouchSetStick(MIKUPAN_STICK_RY, vy);
                 }
                 g_item_active[item_index] = true;
                 g_item_owner[item_index] = fi;
@@ -408,6 +402,9 @@ void ApplyFingers(const ScreenInfo &sc)
             {
                 const float dx = f.x - cx;
                 const float dy = f.y - cy;
+                const float dead = std::max(hw, hh) * 0.2f;
+                if (std::max(std::fabs(dx), std::fabs(dy)) < dead)
+                    break;
                 int dir;
                 if (std::fabs(dx) > std::fabs(dy))
                 {
