@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <SDL3/SDL_dialog.h>
 
 typedef struct
 {
@@ -57,6 +58,8 @@ bool MikuPan_ResolveBasePath(const char* path, char* buffer, size_t buffer_size)
 /* SDL's Android asset loader expects a name relative to the APK assets root.
    The returned pointer refers to the supplied string. */
 const char *MikuPan_GetSdlPath(const char *path);
+void MikuPan_ShowFolderDialog(SDL_DialogFileCallback callback, void *userdata,
+                              SDL_Window *window, const char *start);
 u_char MikuPan_ReadFile(const char *filename, void *buffer, int size);
 u_char MikuPan_WriteFile(const char *filename, const void *buffer, int size);
 u_char MikuPan_CreateFolder(const char *folder);

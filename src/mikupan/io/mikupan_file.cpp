@@ -28,6 +28,10 @@
 #include <mutex>
 #include <system_error>
 #include <vector>
+#ifdef __ANDROID__
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+#endif
 
 #include "mikupan/mikupan_memory.h"
 
@@ -322,6 +326,83 @@ const char *MikuPan_GetSdlPath(const char *path)
     }
 #endif
     return path;
+}
+
+#ifdef __ANDROID__
+static std::mutex android_folder_mutex;
+static SDL_DialogFileCallback android_folder_callback = nullptr;
+static void *android_folder_userdata = nullptr;
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_mikupan_GameActivity_nativeFolderSelected(JNIEnv *env, jclass,
+                                                   jstring folder)
+{
+    SDL_DialogFileCallback callback;
+    void *userdata;
+    {
+        std::lock_guard<std::mutex> lock(android_folder_mutex);
+        callback = android_folder_callback;
+        userdata = android_folder_userdata;
+        android_folder_callback = nullptr;
+        android_folder_userdata = nullptr;
+    }
+    if (callback == nullptr) return;
+    const char *uri = folder ? env->GetStringUTFChars(folder, nullptr) : nullptr;
+    const char *files[] = {uri, nullptr};
+    callback(userdata, files, -1);
+    if (uri) env->ReleaseStringUTFChars(folder, uri);
+}
+#endif
+
+void MikuPan_ShowFolderDialog(SDL_DialogFileCallback callback, void *userdata,
+                              SDL_Window *window, const char *start)
+{
+#ifdef __ANDROID__
+    bool busy;
+    {
+        std::lock_guard<std::mutex> lock(android_folder_mutex);
+        busy = android_folder_callback != nullptr;
+        if (!busy)
+        {
+            android_folder_callback = callback;
+            android_folder_userdata = userdata;
+        }
+    }
+    if (busy)
+    {
+        SDL_SetError("A folder selection is already open");
+        callback(userdata, nullptr, -1);
+        return;
+    }
+    JNIEnv *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    bool launched = false;
+    if (env && activity)
+    {
+        jclass type = env->GetObjectClass(activity);
+        jmethodID method = env->GetMethodID(type, "openDataFolder", "()V");
+        if (method)
+        {
+            env->CallVoidMethod(activity, method);
+            launched = !env->ExceptionCheck();
+        }
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        env->DeleteLocalRef(type);
+        env->DeleteLocalRef(activity);
+    }
+    if (!launched)
+    {
+        SDL_Log("MikuPan: failed to launch Android directory picker");
+        {
+            std::lock_guard<std::mutex> lock(android_folder_mutex);
+            android_folder_callback = nullptr;
+            android_folder_userdata = nullptr;
+        }
+        callback(userdata, nullptr, -1);
+    }
+#else
+    SDL_ShowOpenFolderDialog(callback, userdata, window, start, false);
+#endif
 }
 
 static u_int MikuPan_GetSdlFileSize(const char *filename)
@@ -875,11 +956,10 @@ extern "C" void MikuPan_ServiceMissingDataFolderDialog()
 #ifdef __ANDROID__
     SDL_SetHint("SDL_ANDROID_ALLOW_PERSISTENT_FOLDER_ACCESS", "1");
 #endif
-    SDL_ShowOpenFolderDialog(MikuPan_MissingDataFolderSelected,
+    MikuPan_ShowFolderDialog(MikuPan_MissingDataFolderSelected,
                              nullptr,
                              nullptr,
-                             start,
-                             false);
+                             start);
 }
 #endif
 

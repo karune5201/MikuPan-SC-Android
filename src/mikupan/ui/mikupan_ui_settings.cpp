@@ -1,4 +1,5 @@
 #include "mikupan_ui_saves.h"
+#include "mikupan/io/mikupan_file_c.h"
 #include "mikupan/mikupan_i18n.h"
 #include "mikupan_ui_settings.h"
 
@@ -2515,8 +2516,8 @@ void MikuPan_BrowseDataFolderFromUi(void)
 #ifdef __ANDROID__
     SDL_SetHint("SDL_ANDROID_ALLOW_PERSISTENT_FOLDER_ACCESS", "1");
 #endif
-    SDL_ShowOpenFolderDialog(MikuPan_DataFolderSelected, NULL,
-                             MikuPan_GetUiWindow(), start, false);
+    MikuPan_ShowFolderDialog(MikuPan_DataFolderSelected, NULL,
+                             MikuPan_GetUiWindow(), start);
 }
 #endif
 

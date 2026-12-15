@@ -1,4 +1,5 @@
 #include "mikupan_ui_saves.h"
+#include "mikupan/io/mikupan_file_c.h"
 #include "mc/mc_main.h"
 #include "mikupan/mikupan_i18n.h"
 #include "mikupan/save/mikupan_save_paths.h"
@@ -409,8 +410,7 @@ void Browse(SDL_Window* window, Dialog dialog)
                 if (r.dialog == Dialog::Folder
                     || r.dialog == Dialog::OutputFolder)
                 {
-                    SDL_ShowOpenFolderDialog(Picked, context, r.window, r.path,
-                                             false);
+                    MikuPan_ShowFolderDialog(Picked, context, r.window, r.path);
                 }
                 else if (r.dialog == Dialog::Output)
                 {

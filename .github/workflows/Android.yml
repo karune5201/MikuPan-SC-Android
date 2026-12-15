@@ -18,8 +18,34 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Cache compiled Vulkan shaders
+        id: shader-cache
+        uses: actions/cache@v4
+        with:
+          path: resources/shaders/spirv
+          key: shader-${{ runner.os }}-${{ hashFiles('resources/shaders/hlsl/**', 'extern/shadercross/windows/shadercross.exe', '.github/workflows/Android.yml') }}
+
+      - name: Validate cached Vulkan shaders
+        id: validate-shader-cache
+        if: steps.shader-cache.outputs.cache-hit == 'true'
+        shell: pwsh
+        run: |
+          $source = (Resolve-Path 'resources/shaders/hlsl').Path
+          $destination = Join-Path $PWD.Path 'resources/shaders/spirv'
+          $shaders = @(Get-ChildItem -LiteralPath $source -File -Filter '*.hlsl')
+          if ($shaders.Count -eq 0) { throw 'No HLSL shaders found' }
+          foreach ($shader in $shaders) {
+            $output = Join-Path $destination ($shader.BaseName + '.spv')
+            if (-not (Test-Path -LiteralPath $output -PathType Leaf)) {
+              'cache-valid=false' | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+              exit 0
+            }
+          }
+          'cache-valid=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Compile Vulkan shaders
         shell: pwsh
+        if: steps.shader-cache.outputs.cache-hit != 'true' || steps.validate-shader-cache.outputs.cache-valid != 'true'
         run: |
           $shadercross = (Resolve-Path 'extern/shadercross/windows/shadercross.exe').Path
           $source = (Resolve-Path 'resources/shaders/hlsl').Path
@@ -87,6 +113,20 @@ jobs:
           "${SDKMANAGER}" "build-tools;${ANDROID_BUILD_TOOLS_VERSION}"
           "${SDKMANAGER}" "ndk;${ANDROID_NDK_VERSION}"
 
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: android-${{ runner.os }}-ndk-${{ env.ANDROID_NDK_VERSION }}-${{ env.ANDROID_ABI }}
+          max-size: 2G
+
+      - name: Cache CMake FetchContent sources
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/cmake/fetchcontent/*-src
+          key: fetchcontent-${{ runner.os }}-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}
+          restore-keys: |
+            fetchcontent-${{ runner.os }}-
+
       - name: Install host build dependencies
         run: |
           sudo apt-get update
@@ -108,6 +148,9 @@ jobs:
           cmake --version
           cmake -S . -B build-android \
             -G Ninja \
+            -DFETCHCONTENT_BASE_DIR="${HOME}/.cache/cmake/fetchcontent" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI="${ANDROID_ABI}" \
