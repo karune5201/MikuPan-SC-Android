@@ -249,7 +249,7 @@ static void DispRelationshipLabel(DISP_SPRT& sprite)
                 if (MikuPan_ResolveBasePath("resources/text/relationship-chart-zh-Hans.png",
                                             path, sizeof(path)))
                 {
-                    SDL_Surface* surface = SDL_LoadPNG(path);
+                    SDL_Surface* surface = SDL_LoadPNG(MikuPan_GetSdlPath(path));
                     if (surface && surface->w == texture_size && surface->h == texture_size)
                         texture.id = MikuPan_GPUCreateTextureFromSurface(surface);
                     SDL_DestroySurface(surface);

@@ -122,7 +122,7 @@ unsigned int Texture(int bank,int width,int height)
     char path[4096];
     if (!MikuPan_ResolveBasePath(relative.c_str(),path,sizeof(path))) return 0;
     unsigned char header[24]{};
-    SDL_IOStream *input=SDL_IOFromFile(path,"rb");
+    SDL_IOStream *input=SDL_IOFromFile(MikuPan_GetSdlPath(path),"rb");
     if (!input) return 0;
     const size_t read=SDL_ReadIO(input,header,sizeof(header));
     SDL_CloseIO(input);
@@ -133,7 +133,7 @@ unsigned int Texture(int bank,int width,int height)
     {
         SDL_Log("MikuPan: ignored invalid HD font bank %d for %s",bank,set.hash.c_str()); return 0;
     }
-    SDL_Surface *surface=SDL_LoadPNG(path);
+    SDL_Surface *surface=SDL_LoadPNG(MikuPan_GetSdlPath(path));
     if (surface && uint32_t(surface->w)==w && uint32_t(surface->h)==h)
         set.texture[bank]=MikuPan_GPUCreateTextureFromSurface(surface);
     SDL_DestroySurface(surface);

@@ -1181,7 +1181,7 @@ private:
             {
                 return nullptr;
             }
-            return SDL_LoadPNG(path);
+            return SDL_LoadPNG(MikuPan_GetSdlPath(path));
         }
 
         static constexpr std::string_view save_preview_scheme =
@@ -1212,7 +1212,7 @@ private:
             normalized.erase(0, 1);
         }
 
-        SDL_Surface* surface = SDL_LoadPNG(normalized.c_str());
+        SDL_Surface* surface = SDL_LoadPNG(MikuPan_GetSdlPath(normalized.c_str()));
         if (surface != nullptr)
         {
             return surface;
@@ -1232,7 +1232,7 @@ private:
                 continue;
             }
 
-            surface = SDL_LoadPNG(path);
+            surface = SDL_LoadPNG(MikuPan_GetSdlPath(path));
             if (surface != nullptr)
             {
                 return surface;

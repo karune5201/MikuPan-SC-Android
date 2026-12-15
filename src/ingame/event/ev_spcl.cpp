@@ -913,7 +913,7 @@ static void DispPuzzleLabel(SPRT_SDAT* sprite, int tex_index, u_char fade, Puzzl
             char path[4096];
             if (MikuPan_ResolveBasePath("resources/text/puzzle-labels-zh-Hans.png", path, sizeof(path)))
             {
-                SDL_Surface* surface = SDL_LoadPNG(path);
+                SDL_Surface* surface = SDL_LoadPNG(MikuPan_GetSdlPath(path));
                 if (surface && surface->w == 512 && surface->h == 512)
                     texture.id = MikuPan_GPUCreateTextureFromSurface(surface);
                 SDL_DestroySurface(surface);

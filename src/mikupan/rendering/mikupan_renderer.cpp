@@ -116,7 +116,7 @@ static void MikuPan_InitGameCursor(void)
                                 path,
                                 sizeof(path)))
     {
-        surface = SDL_LoadPNG(path);
+        surface = SDL_LoadPNG(MikuPan_GetSdlPath(path));
     }
 
     if (surface != NULL)
@@ -355,7 +355,7 @@ SDL_AppResult MikuPan_Init()
     if (MikuPan_ResolveBasePath("resources/gamecontrollerdb.txt",
                                 controller_db_path,
                                 sizeof(controller_db_path))
-        && !SDL_AddGamepadMappingsFromFile(controller_db_path))
+        && SDL_AddGamepadMappingsFromFile(MikuPan_GetSdlPath(controller_db_path)) < 0)
     {
         info_log("Error adding the controller mapping, bindings might be wrong %s", SDL_GetError());
     }

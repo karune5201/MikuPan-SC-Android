@@ -309,6 +309,21 @@ static bool MikuPan_IsSdlAssetPath(const char *filename,
     return result;
 }
 
+const char *MikuPan_GetSdlPath(const char *path)
+{
+#ifdef __ANDROID__
+    if (path != nullptr && std::strncmp(path, "assets://", 9) == 0)
+    {
+        return path + 9;
+    }
+    if (path != nullptr && std::strncmp(path, "assets:/", 8) == 0)
+    {
+        return path + 8;
+    }
+#endif
+    return path;
+}
+
 static u_int MikuPan_GetSdlFileSize(const char *filename)
 {
     std::string path;
@@ -317,7 +332,7 @@ static u_int MikuPan_GetSdlFileSize(const char *filename)
         return 0;
     }
 
-    SDL_IOStream *stream = SDL_IOFromFile(path.c_str(), "rb");
+    SDL_IOStream *stream = SDL_IOFromFile(MikuPan_GetSdlPath(path.c_str()), "rb");
     if (stream == nullptr)
     {
         return 0;
@@ -351,7 +366,7 @@ static bool MikuPan_ReadSdlFileRange(const char *filename,
         return false;
     }
 
-    SDL_IOStream *stream = SDL_IOFromFile(path.c_str(), "rb");
+    SDL_IOStream *stream = SDL_IOFromFile(MikuPan_GetSdlPath(path.c_str()), "rb");
     if (stream == nullptr)
     {
         return false;
@@ -1128,7 +1143,7 @@ void *MikuPan_OpenDataFile(const char *relative_name)
     }
 
     const std::string path_string = MikuPan_GetDataPathString(relative_name);
-    return SDL_IOFromFile(path_string.c_str(), "rb");
+    return SDL_IOFromFile(MikuPan_GetSdlPath(path_string.c_str()), "rb");
 }
 
 bool MikuPan_ReadOpenDataFile(void *file, int64_t offset, void *buffer,
