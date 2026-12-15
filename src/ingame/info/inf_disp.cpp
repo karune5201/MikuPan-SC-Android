@@ -604,6 +604,12 @@ static void MikuPan_AddFinderBlurQuad(float *dst, int *vertex, float x0, float y
 
 static void MikuPan_DrawFinderViewportMask(u_char alpha, float padding_pixels, int force_solid)
 {
+#ifdef __ANDROID__
+    // The scene already fills the mobile display. Keep the native finder frame
+    // and capture area without covering the extra widescreen field of view.
+    return;
+#endif
+
     if (alpha == 0)
     {
         return;

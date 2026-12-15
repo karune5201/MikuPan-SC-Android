@@ -88,51 +88,62 @@ static int mikupan_missing_data_prompted = 0;
 static char mikupan_missing_data_file[256] = "";
 #ifdef __ANDROID__
 static int mikupan_touch_buttons[16] = {};
+static SDL_FingerID mikupan_touch_fingers[16] = {};
+static bool mikupan_touch_active[16] = {};
 
 static int MikuPan_AndroidTouchLogicalButton(float x, float y)
 {
-    if (x < 0.28f && y > 0.60f)
+    struct TouchTarget { float x, y; int button; };
+    const TouchTarget targets[] = {
+        {0.14f, 0.69f, MIKUPAN_CONTROLLER_DPAD_UP},
+        {0.14f, 0.87f, MIKUPAN_CONTROLLER_DPAD_DOWN},
+        {0.075f, 0.78f, MIKUPAN_CONTROLLER_DPAD_LEFT},
+        {0.205f, 0.78f, MIKUPAN_CONTROLLER_DPAD_RIGHT},
+        {0.84f, 0.66f, MIKUPAN_CONTROLLER_TRIANGLE},
+        {0.84f, 0.88f, MIKUPAN_CONTROLLER_CROSS},
+        {0.76f, 0.77f, MIKUPAN_CONTROLLER_SQUARE},
+        {0.92f, 0.77f, MIKUPAN_CONTROLLER_CIRCLE},
+        {0.30f, 0.15f, MIKUPAN_CONTROLLER_L1},
+        {0.70f, 0.15f, MIKUPAN_CONTROLLER_R1},
+        {0.30f, 0.05f, MIKUPAN_CONTROLLER_L2},
+        {0.70f, 0.05f, MIKUPAN_CONTROLLER_R2},
+        {0.45f, 0.94f, MIKUPAN_CONTROLLER_SELECT},
+        {0.55f, 0.94f, MIKUPAN_CONTROLLER_START}
+    };
+    int w = 0, h = 0;
+    SDL_GetWindowSize(SDL_GetKeyboardFocus(), &w, &h);
+    if (w <= 0 || h <= 0) return -1;
+    for (const TouchTarget& target : targets)
     {
-        const float cx = 0.14f;
-        const float cy = 0.78f;
-        const float dx = x - cx;
-        const float dy = y - cy;
-        if (dx * dx + dy * dy < 0.055f * 0.055f)
-        {
-            if (dy < -0.018f && std::abs(dy) >= std::abs(dx)) return MIKUPAN_CONTROLLER_DPAD_UP;
-            if (dy >  0.018f && std::abs(dy) >= std::abs(dx)) return MIKUPAN_CONTROLLER_DPAD_DOWN;
-            if (dx < -0.018f) return MIKUPAN_CONTROLLER_DPAD_LEFT;
-            if (dx >  0.018f) return MIKUPAN_CONTROLLER_DPAD_RIGHT;
-        }
-    }
-    if (x > 0.68f && y > 0.58f)
-    {
-        const float dx = x - 0.84f;
-        const float dy = y - 0.77f;
-        if (dx * dx + dy * dy < 0.17f * 0.17f)
-        {
-            if (dy < -0.025f && std::abs(dy) >= std::abs(dx)) return MIKUPAN_CONTROLLER_TRIANGLE;
-            if (dy >  0.025f && std::abs(dy) >= std::abs(dx)) return MIKUPAN_CONTROLLER_CROSS;
-            if (dx < -0.025f) return MIKUPAN_CONTROLLER_SQUARE;
-            if (dx >  0.025f) return MIKUPAN_CONTROLLER_CIRCLE;
-        }
-    }
-    if (y < 0.24f && x > 0.18f && x < 0.82f)
-    {
-        if (x < 0.48f) return MIKUPAN_CONTROLLER_L1;
-        if (x > 0.52f) return MIKUPAN_CONTROLLER_R1;
+        const float dx = (x - target.x) * w / h;
+        const float dy = y - target.y;
+        if (dx * dx + dy * dy <= 0.050f * 0.050f) return target.button;
     }
     return -1;
 }
 
 static void MikuPan_AndroidTouchUpdate(const SDL_TouchFingerEvent& touch, int down)
 {
-    const int finger = static_cast<int>(touch.fingerID) & 15;
+    int finger = -1;
+    for (int i = 0; i < 16; ++i)
+        if (mikupan_touch_active[i] && mikupan_touch_fingers[i] == touch.fingerID)
+            finger = i;
+    if (finger < 0 && down)
+        for (int i = 0; i < 16; ++i)
+            if (!mikupan_touch_active[i])
+            {
+                finger = i;
+                mikupan_touch_active[i] = true;
+                mikupan_touch_fingers[i] = touch.fingerID;
+                break;
+            }
+    if (finger < 0) return;
     const int next = down ? MikuPan_AndroidTouchLogicalButton(touch.x, touch.y) : mikupan_touch_buttons[finger];
-    if (mikupan_touch_buttons[finger] >= 0)
-        MikuPan_AndroidTouchButton(mikupan_touch_buttons[finger], 0);
-    mikupan_touch_buttons[finger] = next;
-    if (next >= 0) MikuPan_AndroidTouchButton(next, down);
+    mikupan_touch_buttons[finger] = down ? next : -1;
+    MikuPan_AndroidTouchReset();
+    for (int button : mikupan_touch_buttons)
+        if (button >= 0) MikuPan_AndroidTouchButton(button, 1);
+    if (!down) mikupan_touch_active[finger] = false;
 }
 
 static void MikuPan_AndroidTouchClear()
@@ -143,6 +154,7 @@ static void MikuPan_AndroidTouchClear()
         button = -1;
     }
     MikuPan_AndroidTouchReset();
+    for (bool& active : mikupan_touch_active) active = false;
 }
 #endif
 #ifdef _WIN32
@@ -621,14 +633,18 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
     }
 
 #ifdef __ANDROID__
-    if (MikuPan_UiIsMenuOpen() || MikuPan_RmlOptionsIsOpen())
+    if (SDL_HasGamepad() || MikuPan_UiIsMenuOpen() || MikuPan_RmlOptionsIsOpen())
     {
         MikuPan_AndroidTouchClear();
     }
     else
     {
         if (event->type == SDL_EVENT_FINGER_DOWN)
+        {
             MikuPan_AndroidTouchUpdate(event->tfinger, 1);
+            if (MikuPan_AndroidTouchLogicalButton(event->tfinger.x, event->tfinger.y) >= 0)
+                TitleHandlePressInput();
+        }
         else if (event->type == SDL_EVENT_FINGER_MOTION)
             MikuPan_AndroidTouchUpdate(event->tfinger, 1);
         else if (event->type == SDL_EVENT_FINGER_UP)

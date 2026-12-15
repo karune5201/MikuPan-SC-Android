@@ -22,6 +22,7 @@
 #include <string.h>
 #ifdef __ANDROID__
 #include <SDL3/SDL_cpuinfo.h>
+#include <SDL3/SDL_gamepad.h>
 #endif
 
 // -- Backend wrappers (defined in mikupan_ui.cpp) ----------------------------
@@ -82,6 +83,33 @@ void MikuPan_InitUi(SDL_Window* window)
 void MikuPan_RenderUi(void)
 {
 #ifdef __ANDROID__
+    ImGuiIO *pad_io = igGetIO_Nil();
+    if (!SDL_HasGamepad() && !MikuPan_UiIsMenuOpen() && !MikuPan_RmlOptionsIsOpen())
+    {
+        ImDrawList *pad_draw = igGetBackgroundDrawList_Nil();
+        const float w = pad_io->DisplaySize.x, h = pad_io->DisplaySize.y;
+        const float radius = h * 0.044f;
+        struct TouchLabel { float x, y; const char *label; };
+        const TouchLabel buttons[] = {
+            {0.14f, 0.69f, "^"}, {0.14f, 0.87f, "v"},
+            {0.075f, 0.78f, "<"}, {0.205f, 0.78f, ">"},
+            {0.84f, 0.66f, "△"}, {0.84f, 0.88f, "×"},
+            {0.76f, 0.77f, "□"}, {0.92f, 0.77f, "○"},
+            {0.30f, 0.15f, "L1"}, {0.70f, 0.15f, "R1"},
+            {0.30f, 0.05f, "L2"}, {0.70f, 0.05f, "R2"},
+            {0.45f, 0.94f, "SELECT"}, {0.55f, 0.94f, "START"}
+        };
+        for (const TouchLabel& button : buttons)
+        {
+            ImVec2 center{button.x * w, button.y * h};
+            ImDrawList_AddCircleFilled(pad_draw, center, radius, 0x55202020, 32);
+            ImDrawList_AddCircle(pad_draw, center, radius, 0x99FFFFFF, 32, 1.5f, 0);
+            ImVec2 text = igCalcTextSize(button.label, NULL, false, -1.0f);
+            ImDrawList_AddText_Vec2(pad_draw,
+                ImVec2{center.x - text.x * 0.5f, center.y - text.y * 0.5f},
+                0xCCFFFFFF, button.label, NULL);
+        }
+    }
     // Draw after the other UI so this entry is available on every game screen.
     const float scale = MikuPan_UiThemeGetDisplayScale();
     const float size = 30.0f * (scale > 0.0f ? scale : 1.0f);
@@ -90,9 +118,10 @@ void MikuPan_RenderUi(void)
                        ImGuiCond_Always, ImVec2{0, 0});
     igBegin("##android-menu", NULL, ImGuiWindowFlags_NoDecoration
         | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize
-        | ImGuiWindowFlags_NoSavedSettings);
+        | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
     ImVec2 origin = igGetCursorScreenPos();
-    if (igInvisibleButton("##settings-icon", ImVec2{size, size}, 0))
+    if (igInvisibleButton("##settings-icon", ImVec2{size, size}, 0)
+        && igIsMouseReleased_Nil(ImGuiMouseButton_Left))
     {
         show_menu_bar = !show_menu_bar;
         MikuPan_ClearGameplayInput();
@@ -361,7 +390,10 @@ static int MikuPan_UiGamepadMenuShortcutPressed(void)
 void MikuPan_UiHandleShortcuts(void)
 {
     if (igIsKeyPressed_Bool(ImGuiKey_F1, 0)
-        || MikuPan_UiGamepadMenuShortcutPressed())
+#ifndef __ANDROID__
+        || MikuPan_UiGamepadMenuShortcutPressed()
+#endif
+        )
     {
         show_menu_bar = !show_menu_bar;
         MikuPan_ClearGameplayInput();

@@ -1951,6 +1951,21 @@ void MikuPan_EndFrame(bool wait_for_swapchain)
         return;
     }
 
+    int output_width = mikupan_render.width;
+    int output_height = mikupan_render.height;
+#ifdef __ANDROID__
+    // SDL_GPU viewports use swapchain pixels, including after Android changes
+    // the drawable size when entering or leaving immersive mode.
+    int pixel_width = 0;
+    int pixel_height = 0;
+    if (SDL_GetWindowSizeInPixels(mikupan_render.window, &pixel_width, &pixel_height)
+        && pixel_width > 0 && pixel_height > 0)
+    {
+        output_width = pixel_width;
+        output_height = pixel_height;
+    }
+#endif
+
     float quad[] = {
         0,1,0,0,   1,1,1,1,   -1,-1,0,1,
         1,1,0,0,   1,1,1,1,    1,-1,0,1,
@@ -1961,7 +1976,7 @@ void MikuPan_EndFrame(bool wait_for_swapchain)
     int offset_output[4];
     MikuPan_ConvertScreenToNDCCoord(
         offset_output,
-        (float)mikupan_render.width, (float)mikupan_render.height,
+        (float)output_width, (float)output_height,
         (float)render_back_msaa.texture.width, (float)render_back_msaa.texture.height
         );
 
@@ -2135,7 +2150,7 @@ void MikuPan_EndFrame(bool wait_for_swapchain)
     MikuPan_RenderQueuedPhotoPreviewTexture();
     MikuPan_FlushLate2DOverlayQueue();
     MikuPan_Flush2DMessageQueue();
-    MikuPan_SetViewportCached(0, 0, mikupan_render.width, mikupan_render.height);
+    MikuPan_SetViewportCached(0, 0, output_width, output_height);
 
     //info_log("Frame: state_changes=%d, draw_calls=%d, mesh_cache hits=%d misses_new=%d misses_full=%d",
     //    MikuPan_PerfGetStateChangesCurrent(),
