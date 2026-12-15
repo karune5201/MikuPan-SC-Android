@@ -522,6 +522,12 @@ static int MikuPan_TryInitializeGame(void)
 
 SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
 {
+#ifdef __ANDROID__
+    /* Match the reference Android port: keep the system Back key in-app
+     * (it toggles the app menu) and ask for landscape orientation. */
+    SDL_SetHint("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
+    SDL_SetHint("SDL_ORIENTATIONS", "LandscapeLeft LandscapeRight");
+#endif
 #ifdef _WIN32
     if (argc > 1 && SDL_strcmp(argv[1], "--import-iso") == 0)
     {
@@ -585,7 +591,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
     }
 
 #ifdef __ANDROID__
-    // Android's system Back key behaves like the game's cancel/back action.
+    // Android's system Back key toggles the app menu, like the reference port.
     if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat
         && event->key.key == SDLK_AC_BACK)
     {
@@ -601,8 +607,8 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
             MikuPan_AndroidPadReset();
             return SDL_APP_CONTINUE;
         }
-        MikuPan_QueueLegacyControllerButton(MIKUPAN_CONTROLLER_TRIANGLE);
-        MikuPan_ClearGameplayInput();
+        MikuPan_UiToggleMenu();
+        return SDL_APP_CONTINUE;
     }
 #endif
 

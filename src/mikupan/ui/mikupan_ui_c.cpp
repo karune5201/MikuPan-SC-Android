@@ -65,6 +65,12 @@ void MikuPan_UiCloseMenu(void)
     MikuPan_ClearGameplayInput();
 }
 
+void MikuPan_UiToggleMenu(void)
+{
+    show_menu_bar = !show_menu_bar;
+    MikuPan_ClearGameplayInput();
+}
+
 void MikuPan_InitUi(SDL_Window* window)
 {
     ui_window = window;
