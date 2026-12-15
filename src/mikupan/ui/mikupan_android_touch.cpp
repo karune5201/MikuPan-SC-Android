@@ -446,12 +446,15 @@ void ApplyFingers(const ScreenInfo &sc)
 /* Rendering                                                           */
 /* ------------------------------------------------------------------ */
 
-constexpr ImU32 kGlass       = IM_COL32(14, 18, 24, 120);
-constexpr ImU32 kGlassOn     = IM_COL32(240, 200, 120, 175);
-constexpr ImU32 kEdge        = IM_COL32(235, 235, 235, 150);
-constexpr ImU32 kEdgeOn      = IM_COL32(255, 255, 255, 240);
-constexpr ImU32 kText        = IM_COL32(250, 250, 250, 230);
-constexpr ImU32 kTextOn      = IM_COL32(30, 24, 16, 255);
+/* Warm paper palette taken from the reference build's ui::kit touch
+ * drawing routines (DrawTouchCircle/DrawTouchPill/DrawTouchStick). */
+constexpr ImU32 kGlass       = IM_COL32(22, 21, 17, 143);
+constexpr ImU32 kGlassOn     = IM_COL32(150, 92, 76, 200);
+constexpr ImU32 kEdge        = IM_COL32(186, 179, 161, 120);
+constexpr ImU32 kEdgeOn      = IM_COL32(242, 236, 224, 245);
+constexpr ImU32 kText        = IM_COL32(236, 230, 214, 235);
+constexpr ImU32 kTextOn      = IM_COL32(255, 250, 240, 255);
+constexpr ImU32 kAccent      = IM_COL32(206, 110, 99, 220);
 
 void DrawCenteredText(ImDrawList *dl, float cx, float cy, float size,
                       ImU32 color, const char *text)
@@ -470,14 +473,14 @@ void DrawDpad(ImDrawList *dl, float cx, float cy, float r, float th,
     ImDrawList_AddCircleFilled(dl, ImVec2{cx, cy}, r, kGlass, 48);
     ImDrawList_AddCircle(dl, ImVec2{cx, cy}, r, on ? kEdgeOn : kEdge, 48,
                          std::max(th, r * 0.02f), 0);
-    ImDrawList_AddCircle(dl, ImVec2{cx, cy}, r * 0.68f, IM_COL32(235, 235, 235, 40),
+    ImDrawList_AddCircle(dl, ImVec2{cx, cy}, r * 0.68f, IM_COL32(186, 179, 161, 40),
                          40, std::max(th * 0.6f, r * 0.012f), 0);
     const float off = r * 0.52f;
     const float t = r * 0.22f;
     for (int d = 0; d < 4; ++d)
     {
         const bool lit = dirs != nullptr && dirs[d];
-        const ImU32 col = lit ? kGlassOn : IM_COL32(235, 235, 235, 120);
+        const ImU32 col = lit ? kEdgeOn : IM_COL32(186, 179, 161, 120);
         ImVec2 tip, left, right;
         switch (d)
         {
@@ -512,7 +515,7 @@ void DrawStickBase(ImDrawList *dl, float cx, float cy, float r, float th,
     ImDrawList_AddCircleFilled(dl, ImVec2{cx, cy}, r, kGlass, 56);
     ImDrawList_AddCircle(dl, ImVec2{cx, cy}, r, on ? kEdgeOn : kEdge, 56,
                          std::max(th, r * 0.02f), 0);
-    ImDrawList_AddCircle(dl, ImVec2{cx, cy}, r * 0.72f, IM_COL32(235, 235, 235, 35),
+    ImDrawList_AddCircle(dl, ImVec2{cx, cy}, r * 0.72f, IM_COL32(186, 179, 161, 35),
                          48, std::max(th * 0.6f, r * 0.012f), 0);
     for (int i = 0; i < 4; ++i)
     {
@@ -520,12 +523,13 @@ void DrawStickBase(ImDrawList *dl, float cx, float cy, float r, float th,
         const ImVec2 tip{cx + std::cos(a) * r * 0.90f, cy + std::sin(a) * r * 0.90f};
         const ImVec2 l{cx + std::cos(a + 0.14f) * r * 0.78f, cy + std::sin(a + 0.14f) * r * 0.78f};
         const ImVec2 rr{cx + std::cos(a - 0.14f) * r * 0.78f, cy + std::sin(a - 0.14f) * r * 0.78f};
-        ImDrawList_AddTriangleFilled(dl, tip, l, rr, IM_COL32(235, 235, 235, 95));
+        ImDrawList_AddTriangleFilled(dl, tip, l, rr, IM_COL32(186, 179, 161, 95));
     }
     const float kr = r * 0.42f;
-    ImDrawList_AddCircleFilled(dl, ImVec2{kx, ky}, kr, on ? kGlassOn : IM_COL32(60, 48, 36, 170), 40);
-    ImDrawList_AddCircle(dl, ImVec2{kx, ky}, kr, on ? kEdgeOn : IM_COL32(235, 235, 235, 130),
+    ImDrawList_AddCircleFilled(dl, ImVec2{kx, ky}, kr, on ? IM_COL32(58, 55, 45, 230) : IM_COL32(46, 44, 37, 190), 40);
+    ImDrawList_AddCircle(dl, ImVec2{kx, ky}, kr, on ? kEdgeOn : IM_COL32(216, 210, 192, 150),
                          40, std::max(th * 0.8f, kr * 0.04f), 0);
+    ImDrawList_AddCircleFilled(dl, ImVec2{kx, ky}, std::max(kr * 0.22f, 3.0f), kAccent, 16);
 }
 
 void DrawItem(ImDrawList *dl, int index, const ScreenInfo &sc, float th)
@@ -547,11 +551,11 @@ void DrawItem(ImDrawList *dl, int index, const ScreenInfo &sc, float th)
             {
                 const TouchFinger &f = g_fingers[fi];
                 ImDrawList_AddCircle(dl, ImVec2{f.x, f.y}, sc.s * 46.0f,
-                    IM_COL32(255, 255, 255, 100), 28, std::max(th, sc.s * 3.0f), 0);
+                    kAccent, 28, std::max(th, sc.s * 3.0f), 0);
                 ImDrawList_AddCircleFilled(dl, ImVec2{f.x, f.y}, sc.s * 8.0f,
-                    IM_COL32(255, 255, 255, 150), 12);
+                    IM_COL32(242, 236, 224, 150), 12);
                 ImDrawList_AddCircle(dl, ImVec2{f.start_x, f.start_y}, sc.s * 64.0f,
-                    IM_COL32(255, 255, 255, 40), 28, std::max(th * 0.6f, sc.s * 2.0f), 0);
+                    IM_COL32(186, 179, 161, 60), 28, std::max(th * 0.6f, sc.s * 2.0f), 0);
             }
             return;
         }
