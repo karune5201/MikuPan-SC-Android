@@ -392,7 +392,7 @@ void MikuPan_ShowFolderDialog(SDL_DialogFileCallback callback, void *userdata,
     }
     if (!launched)
     {
-        SDL_Log("MikuPan: failed to launch Android directory picker");
+        spdlog::error("Failed to launch Android directory picker");
         {
             std::lock_guard<std::mutex> lock(android_folder_mutex);
             android_folder_callback = nullptr;
