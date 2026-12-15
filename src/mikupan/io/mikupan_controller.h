@@ -126,6 +126,9 @@ void MikuPan_LegacyMouseBeginFrame(void);
 int MikuPan_LegacyMouseGetState(MikuPan_LegacyMouseState* state);
 int MikuPan_LegacyMouseHit(float x, float y, float width, float height);
 void MikuPan_QueueLegacyControllerButton(int logical_button);
+/// Android touch controls use these helpers to emulate a controller button.
+void MikuPan_AndroidTouchButton(int logical_button, int down);
+void MikuPan_AndroidTouchReset(void);
 void MikuPan_ControllerResetBindings(void);
 void MikuPan_ResetKeyboardMappings(void);
 void MikuPan_ResetGamepadMappings(void);

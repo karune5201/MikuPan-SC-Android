@@ -206,6 +206,26 @@ cmake --build build --target MikuPan --parallel
 
 如需复用已生成的着色器字节码，可在 CMake 配置命令中加入 `-DMIKUPAN_COMPILE_SHADERS=OFF`。
 
+## Android 构建
+
+Android 版使用 SDL3 的原生 APK 打包链，默认生成横屏、全屏 APK。运行时首次启动会通过系统文件夹选择器选择包含 `IMG_HD.BIN` 和 `IMG_BD.BIN` 的游戏数据目录；目录授权会由 Android 持久化保存。
+
+准备 Android SDK、NDK、CMake、Ninja 和 JDK，并设置 `ANDROID_HOME`、`ANDROID_NDK`。以 arm64-v8a 为例：
+
+```bash
+cmake -S . -B build-android -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI=arm64-v8a \
+  -DANDROID_PLATFORM=android-21 \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_EU_VERSION=OFF
+cmake --build build-android --target MikuPan-apk --parallel
+```
+
+APK 输出为 `build-android/MikuPan.apk`。连接设备并配置好 `adb` 后，可使用 `cmake --build build-android --target install-MikuPan` 安装。
+
+Android 操作：左下触摸方向区控制移动，右下四键对应 △/×/□/○，顶部左右区域对应 L1/R1；支持多指同时按住，抬指立即释放，切后台会清空虚拟按键。系统返回键映射为游戏取消/返回。实体手柄仍按原有 SDL Gamepad 映射工作。
+
 ## PlayStation®2 存档转移
 
 通过设置菜单中的 PlayStation®2 存档转移功能，可以导入或导出游戏存档。上游支持从提取的存档目录、Memory Card (8MB) (for PlayStation®2) 映像以及 PSU、MAX、XPS、SPS、CBS 存档包导入，并可导出为以下格式。

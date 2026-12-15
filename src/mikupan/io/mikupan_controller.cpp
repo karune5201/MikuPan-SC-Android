@@ -95,6 +95,7 @@ static int legacy_mouse_pending_middle_pressed = 0;
 static int legacy_mouse_pending_moved = 0;
 static int legacy_mouse_pending_wheel = 0;
 static int legacy_mouse_queued_buttons[MIKUPAN_CONTROLLER_LOGICAL_COUNT] = {};
+static int android_touch_buttons[MIKUPAN_CONTROLLER_LOGICAL_COUNT] = {};
 static MikuPan_LegacyMouseState legacy_mouse_state = {};
 static float legacy_mouse_previous_x = 0.0f;
 static float legacy_mouse_previous_y = 0.0f;
@@ -468,6 +469,7 @@ void MikuPan_ControllerProcessEvent(const SDL_Event *event)
     {
         input_focused = event->type == SDL_EVENT_WINDOW_FOCUS_GAINED;
         MikuPan_ClearGameplayInput();
+        MikuPan_AndroidTouchReset();
         pending_capture_binding_valid = 0;
         legacy_mouse_pending_left_pressed = 0;
         legacy_mouse_pending_left_released = 0;
@@ -738,6 +740,17 @@ void MikuPan_QueueLegacyControllerButton(int logical_button)
     {
         legacy_mouse_queued_buttons[logical_button] = 1;
     }
+}
+
+void MikuPan_AndroidTouchButton(int logical_button, int down)
+{
+    if (logical_button >= 0 && logical_button < MIKUPAN_CONTROLLER_LOGICAL_COUNT)
+        android_touch_buttons[logical_button] = down != 0;
+}
+
+void MikuPan_AndroidTouchReset(void)
+{
+    std::fill_n(android_touch_buttons, MIKUPAN_CONTROLLER_LOGICAL_COUNT, 0);
 }
 
 void MikuPan_InputBindingCaptureReset(void)
@@ -1596,6 +1609,12 @@ int MikuPan_ReadController(unsigned char *rdata)
     {
         int pressed = 0;
         int strength = 0;
+
+        if (android_touch_buttons[i])
+        {
+            pressed = 1;
+            strength = 255;
+        }
 
         if (mikupan_gamepad != NULL)
         {

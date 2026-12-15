@@ -87,6 +87,12 @@ void MikuPan_StartFrameUi(void)
     MikuPan_UiThemeUpdateScale(ui_window);
     igNewFrame();
     MikuPan_RmlUiStartFrame();
+#ifdef __ANDROID__
+    // Keep touch targets comfortable on phones and tablets.
+    ImGuiIO* io = igGetIO_Nil();
+    if (io != NULL)
+        io->FontGlobalScale = MikuPan_UiThemeGetDisplayScale() < 1.15f ? 1.15f : 1.0f;
+#endif
 }
 
 void MikuPan_DrawUi(void)

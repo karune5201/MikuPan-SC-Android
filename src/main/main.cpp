@@ -72,6 +72,10 @@ extern "C" const char *MikuPan_GetBaseDirectory(void);
 #include <utility>
 #include <vector>
 #endif
+#ifdef __ANDROID__
+#include <algorithm>
+#include <iterator>
+#endif
 #include <mikupan/mikupan_memory.h>
 #include <sce/libpad.h>
 #include <mikupan/mikupan_framelimiter.h>
@@ -81,6 +85,65 @@ static int mikupan_game_initialized = 0;
 static int mikupan_missing_data_prompted = 0;
 #endif
 static char mikupan_missing_data_file[256] = "";
+#ifdef __ANDROID__
+static int mikupan_touch_buttons[16] = {};
+
+static int MikuPan_AndroidTouchLogicalButton(float x, float y)
+{
+    if (x < 0.28f && y > 0.60f)
+    {
+        const float cx = 0.14f;
+        const float cy = 0.78f;
+        const float dx = x - cx;
+        const float dy = y - cy;
+        if (dx * dx + dy * dy < 0.055f * 0.055f)
+        {
+            if (dy < -0.018f && std::abs(dy) >= std::abs(dx)) return MIKUPAN_CONTROLLER_DPAD_UP;
+            if (dy >  0.018f && std::abs(dy) >= std::abs(dx)) return MIKUPAN_CONTROLLER_DPAD_DOWN;
+            if (dx < -0.018f) return MIKUPAN_CONTROLLER_DPAD_LEFT;
+            if (dx >  0.018f) return MIKUPAN_CONTROLLER_DPAD_RIGHT;
+        }
+    }
+    if (x > 0.68f && y > 0.58f)
+    {
+        const float dx = x - 0.84f;
+        const float dy = y - 0.77f;
+        if (dx * dx + dy * dy < 0.17f * 0.17f)
+        {
+            if (dy < -0.025f && std::abs(dy) >= std::abs(dx)) return MIKUPAN_CONTROLLER_TRIANGLE;
+            if (dy >  0.025f && std::abs(dy) >= std::abs(dx)) return MIKUPAN_CONTROLLER_CROSS;
+            if (dx < -0.025f) return MIKUPAN_CONTROLLER_SQUARE;
+            if (dx >  0.025f) return MIKUPAN_CONTROLLER_CIRCLE;
+        }
+    }
+    if (y < 0.24f && x > 0.18f && x < 0.82f)
+    {
+        if (x < 0.48f) return MIKUPAN_CONTROLLER_L1;
+        if (x > 0.52f) return MIKUPAN_CONTROLLER_R1;
+    }
+    return -1;
+}
+
+static void MikuPan_AndroidTouchUpdate(const SDL_TouchFingerEvent& touch, int down)
+{
+    const int finger = static_cast<int>(touch.fingerID) & 15;
+    const int next = down ? MikuPan_AndroidTouchLogicalButton(touch.x, touch.y) : mikupan_touch_buttons[finger];
+    if (mikupan_touch_buttons[finger] >= 0)
+        MikuPan_AndroidTouchButton(mikupan_touch_buttons[finger], 0);
+    mikupan_touch_buttons[finger] = next;
+    if (next >= 0) MikuPan_AndroidTouchButton(next, down);
+}
+
+static void MikuPan_AndroidTouchClear()
+{
+    for (int& button : mikupan_touch_buttons)
+    {
+        if (button >= 0) MikuPan_AndroidTouchButton(button, 0);
+        button = -1;
+    }
+    MikuPan_AndroidTouchReset();
+}
+#endif
 #ifdef _WIN32
 static bool mikupan_import_only = false;
 #endif
@@ -514,6 +577,9 @@ static int MikuPan_TryInitializeGame(void)
 
 SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
 {
+#ifdef __ANDROID__
+    std::fill(std::begin(mikupan_touch_buttons), std::end(mikupan_touch_buttons), -1);
+#endif
 #ifdef _WIN32
     if (argc > 1 && SDL_strcmp(argv[1], "--import-iso") == 0)
     {
@@ -553,6 +619,17 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
         return SDL_APP_SUCCESS;  /* end the program, reporting success to the OS. */
     }
 
+#ifdef __ANDROID__
+    if (event->type == SDL_EVENT_FINGER_DOWN)
+        MikuPan_AndroidTouchUpdate(event->tfinger, 1);
+    else if (event->type == SDL_EVENT_FINGER_MOTION)
+        MikuPan_AndroidTouchUpdate(event->tfinger, 1);
+    else if (event->type == SDL_EVENT_FINGER_UP)
+        MikuPan_AndroidTouchUpdate(event->tfinger, 0);
+    else if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST)
+        MikuPan_AndroidTouchClear();
+#endif
+
     if (event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
     {
         MikuPan_UpdateWindowSize(event->window.data1, event->window.data2);
@@ -563,6 +640,16 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
     {
         TitleHandlePressInput();
     }
+
+#ifdef __ANDROID__
+    // Android's system Back key behaves like the game's cancel/back action.
+    if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat
+        && event->key.key == SDLK_AC_BACK)
+    {
+        MikuPan_QueueLegacyControllerButton(MIKUPAN_CONTROLLER_TRIANGLE);
+        MikuPan_ClearGameplayInput();
+    }
+#endif
 
     if (event->type == SDL_EVENT_GAMEPAD_REMOVED)
     {
