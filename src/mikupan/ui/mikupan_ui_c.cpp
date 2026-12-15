@@ -20,6 +20,9 @@
 #include "mikupan_version.h"
 #include <stdio.h>
 #include <string.h>
+#ifdef __ANDROID__
+#include <SDL3/SDL_cpuinfo.h>
+#endif
 
 // -- Backend wrappers (defined in mikupan_ui.cpp) ----------------------------
 #ifdef __cplusplus
@@ -81,22 +84,16 @@ void MikuPan_RenderUi(void)
 #ifdef __ANDROID__
     // Draw after the other UI so this entry is available on every game screen.
     const float scale = MikuPan_UiThemeGetDisplayScale();
-    const float size = 48.0f * (scale > 0.0f ? scale : 1.0f);
+    const float size = 30.0f * (scale > 0.0f ? scale : 1.0f);
     ImGuiIO* touch_io = igGetIO_Nil();
-    igSetNextWindowPos(ImVec2{touch_io->DisplaySize.x - size * 3.2f, size * 1.1f},
+    igSetNextWindowPos(ImVec2{touch_io->DisplaySize.x - size * 1.8f, size * 1.6f},
                        ImGuiCond_Always, ImVec2{0, 0});
     igBegin("##android-menu", NULL, ImGuiWindowFlags_NoDecoration
         | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
-    if (igButton(show_menu_bar ? "关闭菜单" : "功能菜单", ImVec2{size * 2.5f, size}))
+    if (igButton("...##menu", ImVec2{size, size}))
     {
         show_menu_bar = !show_menu_bar;
         MikuPan_ClearGameplayInput();
-    }
-    if (show_menu_bar && igButton("游戏设置", ImVec2{size * 2.5f, size}))
-    {
-        show_menu_bar = 0;
-        MikuPan_ClearGameplayInput();
-        MikuPan_RmlOptionsOpenInGame();
     }
     igEnd();
 #endif
@@ -383,11 +380,24 @@ void MikuPan_UiMenuBar(void)
     }
 
     MikuPan_UiSettingsRender();
+#ifdef __ANDROID__
+    if (igMenuItem_Bool("游戏设置", NULL, false, true))
+    {
+        show_menu_bar = 0;
+        MikuPan_ClearGameplayInput();
+        MikuPan_RmlOptionsOpenInGame();
+    }
+#endif
     MikuPan_UiDebugMenuRender();
     MikuPan_UiCheatsRender();
 
     if (igBeginMenu(MikuPan_Translate("Info"), 1))
     {
+#ifdef __ANDROID__
+        igText("CPU 逻辑核心 %d / NEON %s", SDL_GetNumLogicalCPUCores(),
+               SDL_HasNEON() ? "支持" : "未启用");
+        igText("系统内存 %d MB", SDL_GetSystemRAM());
+#endif
         igTextUnformatted(MIKUPAN_PROJECT_NAME, NULL);
         igSeparator();
         igText(MikuPan_Translate("Version: %s"), MIKUPAN_DISPLAY_VERSION);

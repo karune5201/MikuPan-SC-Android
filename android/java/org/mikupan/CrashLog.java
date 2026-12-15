@@ -27,6 +27,10 @@ final class CrashLog {
         write("Process started pid=" + android.os.Process.myPid()
                 + " device=" + Build.MANUFACTURER + " " + Build.MODEL
                 + " SDK=" + Build.VERSION.SDK_INT + " ABI=" + java.util.Arrays.toString(Build.SUPPORTED_ABIS));
+        write("CPU cores available=" + Runtime.getRuntime().availableProcessors()
+                + " hardware=" + Build.HARDWARE
+                + (Build.VERSION.SDK_INT >= 31
+                    ? " SoC=" + Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL : ""));
     }
 
     static synchronized void write(String message) {
