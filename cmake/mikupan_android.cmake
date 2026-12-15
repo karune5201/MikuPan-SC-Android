@@ -310,6 +310,22 @@ sdl_android_link_resources(MikuPan-apk-linked
         RES_TARGETS MikuPan-apk-res
 )
 
+file(GLOB MIKUPAN_ANDROID_APP_JAVA_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/android/java/org/mikupan/*.java")
+set(MIKUPAN_ANDROID_APP_CLASSES "${CMAKE_BINARY_DIR}/android/app-classes")
+set(MIKUPAN_ANDROID_APP_JAR "${CMAKE_BINARY_DIR}/android/MikuPan.jar")
+add_custom_command(
+        OUTPUT "${MIKUPAN_ANDROID_APP_JAR}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${MIKUPAN_ANDROID_APP_CLASSES}"
+        COMMAND "${Java_JAVAC_EXECUTABLE}" -source 1.8 -target 1.8
+                -encoding utf-8 -bootclasspath "${SDL_ANDROID_PLATFORM_ANDROID_JAR}"
+                -cp "${MIKUPAN_ANDROID_SDL_JAR}"
+                -d "${MIKUPAN_ANDROID_APP_CLASSES}" ${MIKUPAN_ANDROID_APP_JAVA_SOURCES}
+        COMMAND "${Java_JAR_EXECUTABLE}" cf "${MIKUPAN_ANDROID_APP_JAR}"
+                -C "${MIKUPAN_ANDROID_APP_CLASSES}" .
+        DEPENDS ${MIKUPAN_ANDROID_APP_JAVA_SOURCES} ${MIKUPAN_ANDROID_SDL_JAR_DEPENDS}
+        VERBATIM)
+
 set(MIKUPAN_ANDROID_DEX_DIR
         "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/MikuPan-dex.dir")
 set(MIKUPAN_ANDROID_CLASSES_DEX
@@ -324,9 +340,10 @@ add_custom_command(
                 "${MIKUPAN_ANDROID_DEX_DIR}"
         COMMAND "${D8_BIN}"
                 "${MIKUPAN_ANDROID_SDL_JAR}"
+                "${MIKUPAN_ANDROID_APP_JAR}"
                 --lib "${SDL_ANDROID_PLATFORM_ANDROID_JAR}"
                 --output "${MIKUPAN_ANDROID_DEX_DIR}"
-        DEPENDS ${MIKUPAN_ANDROID_SDL_JAR_DEPENDS}
+        DEPENDS ${MIKUPAN_ANDROID_SDL_JAR_DEPENDS} "${MIKUPAN_ANDROID_APP_JAR}"
         VERBATIM)
 add_custom_target(MikuPan-dex DEPENDS "${MIKUPAN_ANDROID_CLASSES_DEX}")
 set_property(TARGET MikuPan-dex PROPERTY OUTPUT
