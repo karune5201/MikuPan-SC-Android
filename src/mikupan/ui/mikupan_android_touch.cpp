@@ -20,6 +20,7 @@
 #include "mikupan/ui/mikupan_rml_save_point.h"
 #include "mikupan/ui/mikupan_ui.h"
 #include "mikupan/ui/mikupan_ui_theme.h"
+#include "os/key_cnf.h"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -63,14 +64,11 @@ enum Behavior
     B_POWER,
     B_FILM,
     B_LENS,
-    B_NEAR,
-    B_FAR,
     B_LOWER,
     B_CONFIRM,
     B_BACK,
     B_START,
     B_SKIP,
-    B_RESUME,
     B_PREV,
     B_NEXT,
 };
@@ -89,7 +87,7 @@ struct TouchItem
 const TouchItem kItems[] = {
     /*  0 */ {"",         B_MOVE,       240,  824, 264, 264, 276, 276, 14,  0},
     /*  1 */ {"",         B_DPAD,       240,  824, 320, 320, 336, 336, 33,  0},
-    /*  2 */ {"奔跑",     B_RUN,        284,  526, 152, 152, 160, 160, 14, 48},
+    /*  2 */ {"奔跑",     B_RUN,        284,  526, 152, 152, 160, 160,  6, 48},
     /*  3 */ {"180°",     B_TURN,       128,  296, 112, 112, 132, 132, 14, 52},
     /*  4 */ {"调查",     B_INSPECT,   2160,  824, 194, 194, 200, 200,  6, 58},
     /*  5 */ {"举机",     B_RAISE,     2200,  530, 164, 164, 172, 172,  6, 50},
@@ -101,17 +99,15 @@ const TouchItem kItems[] = {
     /* 11 */ {"强力镜头", B_POWER,     2036,  592, 118, 118, 132, 132,  8, 54},
     /* 12 */ {"胶卷",     B_FILM,      2048,  372, 108, 108, 124, 124,  8, 50},
     /* 13 */ {"镜头",     B_LENS,      2288,  372, 108, 108, 124, 124,  8, 50},
-    /* 14 */ {"拉近",     B_NEAR,      2254,  216, 168,  84, 168, 124,  8, 32},
-    /* 15 */ {"拉远",     B_FAR,       2082,  216, 168,  84, 168, 124,  8, 32},
-    /* 16 */ {"收机",     B_LOWER,     2284,  592, 118, 118, 132, 132,  8, 54},
-    /* 17 */ {"",         B_AIM,       1540,  540, 720, 720, 720, 720, 12,  0},
-    /* 18 */ {"确定",     B_CONFIRM,   2160,  824, 194, 194, 200, 200, 33, 58},
-    /* 19 */ {"取消",     B_BACK,      2200,  530, 164, 164, 172, 172,  1, 50},
-    /* 20 */ {"开始",     B_START,     2048,   66, 168,  84, 172, 124,  1, 32},
-    /* 21 */ {"跳过",     B_SKIP,      2048,   66, 168,  84, 172, 124, 16, 32},
-    /* 22 */ {"继续",     B_RESUME,    2200,  530, 164, 164, 172, 172, 32, 50},
-    /* 23 */ {"上页",     B_PREV,      2048,  228, 168,  84, 172, 124,  1, 32},
-    /* 24 */ {"下页",     B_NEXT,      2288,  228, 168,  84, 172, 124,  1, 32},
+    /* 14 */ {"收机",     B_LOWER,     2284,  592, 118, 118, 132, 132,  8, 54},
+    /* 15 */ {"",         B_AIM,       1280,    0,1280,1440,1280,1440, 12,  0},
+    /* 16 */ {"确定",     B_CONFIRM,   2160,  824, 194, 194, 200, 200, 33, 58},
+    /* 17 */ {"取消",     B_BACK,      2200,  530, 164, 164, 172, 172,  1, 50},
+    /* 18 */ {"开始",     B_START,     2048,   66, 168,  84, 172, 124,  1, 32},
+    /* 19 */ {"跳过",     B_SKIP,      2048,   66, 168,  84, 172, 124, 16, 32},
+    /* 20 */ {"返回",     B_BACK,      2200,  530, 164, 164, 172, 172, 32, 50},
+    /* 21 */ {"上页",     B_PREV,      2048,  228, 168,  84, 172, 124,  1, 32},
+    /* 22 */ {"下页",     B_NEXT,      2288,  228, 168,  84, 172, 124,  1, 32},
 };
 constexpr int kItemCount = static_cast<int>(sizeof(kItems) / sizeof(kItems[0]));
 
@@ -153,9 +149,39 @@ ScreenInfo GetScreenInfo()
     }
     if (sc.w > 0.0f && sc.h > 0.0f)
     {
-        sc.s = std::min(sc.w / kCanvasW, sc.h / kCanvasH);
-        sc.ox = (sc.w - kCanvasW * sc.s) * 0.5f;
-        sc.oy = (sc.h - kCanvasH * sc.s) * 0.5f;
+        /* The game's 2D interface is drawn in the centred 640x448 PS2
+         * viewport of the picture, so lay the touch canvas out inside that
+         * same rect instead of the whole display. */
+        int render_w = MikuPan_GetRenderResolutionWidth();
+        int render_h = MikuPan_GetRenderResolutionHeight();
+        if (render_w <= 0 || render_h <= 0)
+        {
+            render_w = 640;
+            render_h = 448;
+        }
+        const float picture_aspect = (float)render_w / (float)render_h;
+        float picture_w, picture_h;
+        if (sc.w / sc.h > picture_aspect)
+        {
+            picture_h = sc.h;
+            picture_w = sc.h * picture_aspect;
+        }
+        else
+        {
+            picture_w = sc.w;
+            picture_h = sc.w / picture_aspect;
+        }
+        const float scale = std::min((float)render_w / 640.0f,
+                                     (float)render_h / 448.0f);
+        const float unit = picture_w / (float)render_w;
+        const float ui_w = 640.0f * scale * unit;
+        const float ui_h = 448.0f * scale * unit;
+        const float ui_x = (sc.w - ui_w) * 0.5f;
+        const float ui_y = (sc.h - ui_h) * 0.5f;
+
+        sc.s = std::min(ui_w / kCanvasW, ui_h / kCanvasH);
+        sc.ox = ui_x + (ui_w - kCanvasW * sc.s) * 0.5f;
+        sc.oy = ui_y + (ui_h - kCanvasH * sc.s) * 0.5f;
     }
     return sc;
 }
@@ -277,27 +303,29 @@ bool ControlsShown()
  * Fatal Frame 1 actions in MikuPan. */
 int ButtonFor(Behavior b)
 {
+    const bool shoulder_toggle = MikuPan_KeyProfileUsesFinderShoulderToggle() != 0;
     switch (b)
     {
         case B_RUN:        return MIKUPAN_CONTROLLER_SQUARE;   /* Run / Quick Turn */
         case B_TURN:       return MIKUPAN_CONTROLLER_TRIANGLE; /* 180° turn (Turn Around) */
         case B_INSPECT:    return MIKUPAN_CONTROLLER_CROSS;    /* Search / Obtain */
-        case B_RAISE:      return MIKUPAN_CONTROLLER_CIRCLE;   /* Finder ON */
-        case B_LOWER:      return MIKUPAN_CONTROLLER_CIRCLE;   /* Finder OFF */
+        case B_RAISE:                                          /* Finder ON */
+        case B_LOWER:                                          /* Finder OFF */
+            return shoulder_toggle ? MIKUPAN_CONTROLLER_R1
+                                   : MIKUPAN_CONTROLLER_CIRCLE;
         case B_MAP:        return MIKUPAN_CONTROLLER_SELECT;   /* map */
         case B_MENU:       return MIKUPAN_CONTROLLER_TRIANGLE; /* menu */
         case B_PAUSE_GAME: return MIKUPAN_CONTROLLER_START;    /* pause */
-        case B_SHOOT:      return MIKUPAN_CONTROLLER_R1;       /* shutter */
+        case B_SHOOT:                                          /* shutter */
+            return shoulder_toggle ? MIKUPAN_CONTROLLER_CIRCLE
+                                   : MIKUPAN_CONTROLLER_R1;
         case B_POWER:      return MIKUPAN_CONTROLLER_L1;       /* special function */
         case B_FILM:       return MIKUPAN_CONTROLLER_L3;       /* no FF1 action */
         case B_LENS:       return MIKUPAN_CONTROLLER_R3;       /* no FF1 action */
-        case B_NEAR:       return MIKUPAN_CONTROLLER_L2;       /* zoom in */
-        case B_FAR:        return MIKUPAN_CONTROLLER_R2;       /* zoom out */
         case B_CONFIRM:    return MIKUPAN_CONTROLLER_CROSS;    /* OK (alt 5) */
         case B_BACK:       return MIKUPAN_CONTROLLER_CIRCLE;   /* cancel (alt 7) */
         case B_START:      return MIKUPAN_CONTROLLER_START;    /* start (alt 12) */
         case B_SKIP:       return MIKUPAN_CONTROLLER_START;    /* skip movie */
-        case B_RESUME:     return MIKUPAN_CONTROLLER_START;    /* resume (alt 12) */
         case B_PREV:       return MIKUPAN_CONTROLLER_L1;       /* previous page (alt 8) */
         case B_NEXT:       return MIKUPAN_CONTROLLER_R1;       /* next page (alt 10) */
         default:           return -1;
@@ -381,7 +409,7 @@ void ApplyFingers(const ScreenInfo &sc)
                 /* Reference: aim divides the drag by scale*140/(opt*0.01),
                  * i.e. 0.78 * half-size at the default sensitivity. */
                 const float radius = (it.behavior == B_MOVE)
-                    ? std::max(hw, hh) : std::max(hw, hh) * 0.78f;
+                    ? std::max(hw, hh) : 281.0f * sc.s;
                 float vx = f.x - f.start_x;
                 float vy = f.y - f.start_y;
                 NormalizeStick(vx, vy, radius);
@@ -462,7 +490,7 @@ void DrawCenteredText(ImDrawList *dl, float cx, float cy, float size,
     if (text == nullptr || text[0] == '\0' || size <= 0.0f) return;
     ImFont *font = MikuPan_GetTitleBlockFont();
     if (font == nullptr) return;
-    const ImVec2_c ts = ImFont_CalcTextSizeA(font, size, 0.0f, 0.0f, text, NULL, NULL);
+    const ImVec2_c ts = ImFont_CalcTextSizeA(font, size, 100000.0f, 0.0f, text, NULL, NULL);
     ImDrawList_AddText_FontPtr(dl, font, size,
         ImVec2{cx - ts.x * 0.5f, cy - ts.y * 0.5f}, color, text, NULL, 0.0f, NULL);
 }
@@ -618,7 +646,7 @@ void DrawItem(ImDrawList *dl, int index, const ScreenInfo &sc, float th)
                 ImFont *font = MikuPan_GetTitleBlockFont();
                 if (font != nullptr)
                 {
-                    const ImVec2_c ts = ImFont_CalcTextSizeA(font, size, 0.0f, 0.0f, it.label, NULL, NULL);
+                    const ImVec2_c ts = ImFont_CalcTextSizeA(font, size, 100000.0f, 0.0f, it.label, NULL, NULL);
                     const float maxw = std::min(hw, hh) * 1.55f;
                     if (ts.x > maxw && ts.x > 0.0f) size *= maxw / ts.x;
                 }
@@ -642,6 +670,7 @@ int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event)
         if (!ControlsShown()) return 0;
         const ScreenInfo sc = GetScreenInfo();
         if (sc.w <= 0.0f || sc.h <= 0.0f) return 0;
+        if (g_page == PAGE_CAMERA) return 1;
         return FindItemAt(event->motion.x, event->motion.y, sc) >= 0;
     }
     if (type == SDL_EVENT_MOUSE_BUTTON_DOWN || type == SDL_EVENT_MOUSE_BUTTON_UP)
@@ -651,6 +680,13 @@ int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event)
         {
             g_synth_consumed = false;
             if (!ControlsShown()) return 0;
+            /* The finder page aims with the right half of the screen; a
+             * touch there must never reach the game as a left click. */
+            if (g_page == PAGE_CAMERA)
+            {
+                g_synth_consumed = true;
+                return 1;
+            }
             const ScreenInfo sc = GetScreenInfo();
             if (sc.w <= 0.0f || sc.h <= 0.0f) return 0;
             if (FindItemAt(event->button.x, event->button.y, sc) >= 0)
@@ -714,8 +750,7 @@ void MikuPan_AndroidPadProcessEvent(const SDL_Event *event)
 
             if (kItems[item].behavior == B_SETTINGS)
             {
-                MikuPan_ClearGameplayInput();
-                MikuPan_RmlOptionsOpenInGame();
+                MikuPan_UiToggleMenu();
                 ClearFingers();
                 return;
             }

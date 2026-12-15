@@ -408,14 +408,6 @@ void MikuPan_UiMenuBar(void)
     }
 
     MikuPan_UiSettingsRender();
-#ifdef __ANDROID__
-    if (igMenuItem_Bool("游戏设置", NULL, false, true))
-    {
-        show_menu_bar = 0;
-        MikuPan_ClearGameplayInput();
-        MikuPan_RmlOptionsOpenInGame();
-    }
-#endif
     MikuPan_UiDebugMenuRender();
     MikuPan_UiCheatsRender();
 

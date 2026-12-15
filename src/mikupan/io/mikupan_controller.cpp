@@ -104,6 +104,19 @@ static int legacy_mouse_previous_valid = 0;
 static int legacy_mouse_claimed = 0;
 static int legacy_mouse_claimed_previous = 0;
 static int legacy_mouse_delivery_active = 0;
+static SDL_MouseButtonFlags physical_mouse_buttons = 0;
+
+/* Buttons of a real mouse only. On Android a finger touch is mirrored by SDL
+ * as a left-button mouse event, and polling SDL_GetMouseState() would make
+ * every touch look like a held left click (taking a photo in finder mode). */
+static SDL_MouseButtonFlags MikuPan_GameplayMouseButtons(void)
+{
+#ifdef __ANDROID__
+    return physical_mouse_buttons;
+#else
+    return SDL_GetMouseState(NULL, NULL);
+#endif
+}
 
 static int MikuPan_ControllerConfigActionProfileTarget(int layout, int target);
 
@@ -469,6 +482,7 @@ void MikuPan_ControllerProcessEvent(const SDL_Event *event)
     if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST || event->type == SDL_EVENT_WINDOW_FOCUS_GAINED)
     {
         input_focused = event->type == SDL_EVENT_WINDOW_FOCUS_GAINED;
+        physical_mouse_buttons = 0;
         MikuPan_ClearGameplayInput();
         MikuPan_AndroidTouchReset();
         pending_capture_binding_valid = 0;
@@ -496,6 +510,12 @@ void MikuPan_ControllerProcessEvent(const SDL_Event *event)
     }
     else if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
     {
+        if (event->button.which != SDL_TOUCH_MOUSEID
+            && event->button.button >= SDL_BUTTON_LEFT
+            && event->button.button <= SDL_BUTTON_X2)
+        {
+            physical_mouse_buttons |= SDL_BUTTON_MASK(event->button.button);
+        }
         MikuPan_OnMouseInputDetected();
         if (event->button.button == SDL_BUTTON_LEFT)
         {
@@ -510,11 +530,19 @@ void MikuPan_ControllerProcessEvent(const SDL_Event *event)
             legacy_mouse_pending_middle_pressed = 1;
         }
     }
-    else if (event->type == SDL_EVENT_MOUSE_BUTTON_UP
-             && event->button.button == SDL_BUTTON_LEFT)
+    else if (event->type == SDL_EVENT_MOUSE_BUTTON_UP)
     {
-        legacy_mouse_pending_left_released = 1;
-        MikuPan_OnMouseInputDetected();
+        if (event->button.which != SDL_TOUCH_MOUSEID
+            && event->button.button >= SDL_BUTTON_LEFT
+            && event->button.button <= SDL_BUTTON_X2)
+        {
+            physical_mouse_buttons &= ~SDL_BUTTON_MASK(event->button.button);
+        }
+        if (event->button.button == SDL_BUTTON_LEFT)
+        {
+            legacy_mouse_pending_left_released = 1;
+            MikuPan_OnMouseInputDetected();
+        }
     }
     else if (event->type == SDL_EVENT_MOUSE_WHEEL && event->wheel.y != 0.0f)
     {
@@ -549,6 +577,7 @@ void MikuPan_ControllerProcessEvent(const SDL_Event *event)
         gamepad_prompts = false;
         const auto button = event->button.button;
         if (MikuPan_GameplayButtonEdgesEnabled()
+            && event->button.which != SDL_TOUCH_MOUSEID
             && button >= SDL_BUTTON_LEFT && button <= SDL_BUTTON_X2)
         {
             mouse_button_edges |= SDL_BUTTON_MASK(button);
@@ -1383,7 +1412,7 @@ static void MikuPan_ApplySpecialActions(int *pressed_buttons,
                                         const std::bitset<SDL_SCANCODE_COUNT>& key_edges,
                                         SDL_MouseButtonFlags mouse_edges)
 {
-    const SDL_MouseButtonFlags mouse_buttons = SDL_GetMouseState(NULL, NULL);
+    const SDL_MouseButtonFlags mouse_buttons = MikuPan_GameplayMouseButtons();
     int wheel_direction = 0;
     if (runtime_wheel_steps > 0)
     {
