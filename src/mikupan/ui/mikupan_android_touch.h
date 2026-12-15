@@ -11,6 +11,9 @@ extern "C" {
  * visibility) is copied from "零 红蝶 0.1.1": 25 controls on a 2560x1440
  * canvas, with pages 通用 / 探索 / 第一人称 / 射影机 / 影片 / 暂停. */
 void MikuPan_AndroidPadProcessEvent(const SDL_Event *event);
+/* Swallows the synthetic mouse events SDL generates from a finger that is
+ * pressing an on-screen control, so ImGui / RML UI do not see the tap. */
+int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event);
 void MikuPan_AndroidPadTick(void);
 void MikuPan_AndroidPadRender(void);
 void MikuPan_AndroidPadReset(void);

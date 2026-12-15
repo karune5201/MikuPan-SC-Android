@@ -569,6 +569,8 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
         MikuPan_AndroidPadNotifyGamepadUsed();
     }
     MikuPan_AndroidPadProcessEvent(event);
+    const bool touch_consumed_ui =
+        MikuPan_AndroidPadConsumeUiEvent(event) != 0;
 #endif
 
     if (event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
@@ -613,6 +615,13 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
     {
         scePadPortOpen(0, 0 ,0);
     }
+
+#ifdef __ANDROID__
+    if (touch_consumed_ui)
+    {
+        return SDL_APP_CONTINUE;
+    }
+#endif
 
     MikuPan_ControllerProcessEvent(event);
     MikuPan_ProcessEventUi(event);

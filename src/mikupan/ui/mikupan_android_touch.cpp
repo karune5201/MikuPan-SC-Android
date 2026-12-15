@@ -129,6 +129,7 @@ struct TouchFinger
 TouchFinger g_fingers[kMaxFingers];
 bool g_pad_used = false;
 int g_page = PAGE_EXPLORE;
+bool g_synth_consumed = false;
 
 bool g_item_active[kItemCount];
 bool g_dpad_dirs[4];               /* up, down, left, right */
@@ -626,18 +627,58 @@ void DrawItem(ImDrawList *dl, int index, const ScreenInfo &sc, float th)
 
 } // namespace
 
+int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event)
+{
+    if (event == NULL) return 0;
+    const Uint32 type = event->type;
+    if (type == SDL_EVENT_MOUSE_MOTION)
+    {
+        if (event->motion.which != SDL_TOUCH_MOUSEID) return 0;
+        if (g_synth_consumed) return 1;
+        if (!ControlsShown()) return 0;
+        const ScreenInfo sc = GetScreenInfo();
+        if (sc.w <= 0.0f || sc.h <= 0.0f) return 0;
+        return FindItemAt(event->motion.x, event->motion.y, sc) >= 0;
+    }
+    if (type == SDL_EVENT_MOUSE_BUTTON_DOWN || type == SDL_EVENT_MOUSE_BUTTON_UP)
+    {
+        if (event->button.which != SDL_TOUCH_MOUSEID) return 0;
+        if (type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+        {
+            g_synth_consumed = false;
+            if (!ControlsShown()) return 0;
+            const ScreenInfo sc = GetScreenInfo();
+            if (sc.w <= 0.0f || sc.h <= 0.0f) return 0;
+            if (FindItemAt(event->button.x, event->button.y, sc) >= 0)
+            {
+                g_synth_consumed = true;
+                return 1;
+            }
+            return 0;
+        }
+        if (g_synth_consumed)
+        {
+            g_synth_consumed = false;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* ------------------------------------------------------------------ */
 /* Public API                                                          */
 /* ------------------------------------------------------------------ */
 
 void MikuPan_AndroidPadReset(void)
 {
+    g_synth_consumed = false;
     ClearFingers();
     MikuPan_AndroidTouchReset();
 }
 
 void MikuPan_AndroidPadNotifyGamepadUsed(void)
 {
+    g_synth_consumed = false;
     g_pad_used = true;
     ClearFingers();
     MikuPan_AndroidTouchReset();
@@ -651,6 +692,7 @@ void MikuPan_AndroidPadProcessEvent(const SDL_Event *event)
     {
         case SDL_EVENT_WINDOW_FOCUS_LOST:
         {
+            g_synth_consumed = false;
             ClearFingers();
             MikuPan_AndroidTouchReset();
             return;
