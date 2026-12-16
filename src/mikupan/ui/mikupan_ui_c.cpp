@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 #ifdef __ANDROID__
+#include <algorithm>
 #include <SDL3/SDL_cpuinfo.h>
 #include <SDL3/SDL_gamepad.h>
 #endif
@@ -57,6 +58,11 @@ SDL_Window* MikuPan_GetUiWindow(void)
 int MikuPan_UiIsMenuOpen(void)
 {
     return show_menu_bar != 0 || MikuPanUiSaves::IsOpen();
+}
+
+int MikuPan_UiIsMenuBarOpen(void)
+{
+    return show_menu_bar != 0;
 }
 
 void MikuPan_UiCloseMenu(void)
@@ -372,8 +378,30 @@ void MikuPan_UiMenuBar(void)
 {
     MikuPan_CheatSyncPhotoMode();
 
-    if (!show_menu_bar || !igBeginMainMenuBar())
+    if (!show_menu_bar)
     {
+        return;
+    }
+#ifdef __ANDROID__
+    /* Larger touch targets for the menu bar and every popup menu opened
+     * from it; the desktop-sized padding is too small for a finger. */
+    {
+        const float fs = igGetFontSize();
+        const ImGuiStyle *st = igGetStyle();
+        igPushStyleVar_Vec2(ImGuiStyleVar_FramePadding,
+            ImVec2{std::max(st->FramePadding.x, fs * 0.75f),
+                   std::max(st->FramePadding.y, fs * 0.55f)});
+        igPushStyleVar_Vec2(ImGuiStyleVar_ItemSpacing,
+            ImVec2{st->ItemSpacing.x, std::max(st->ItemSpacing.y, fs * 0.35f)});
+        igPushStyleVar_Float(ImGuiStyleVar_GrabMinSize,
+            std::max(st->GrabMinSize, fs * 1.4f));
+    }
+#endif
+    if (!igBeginMainMenuBar())
+    {
+#ifdef __ANDROID__
+        igPopStyleVar(3);
+#endif
         return;
     }
 
@@ -401,5 +429,16 @@ void MikuPan_UiMenuBar(void)
         igEndMenu();
     }
 
+#ifdef __ANDROID__
+    igSameLine(0.0f, 16.0f);
+    if (igButton(MikuPan_Translate("Close"), ImVec2{0.0f, 0.0f}))
+    {
+        MikuPan_UiCloseMenu();
+    }
+#endif
+
     igEndMainMenuBar();
+#ifdef __ANDROID__
+    igPopStyleVar(3);
+#endif
 }

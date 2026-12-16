@@ -12,6 +12,7 @@ extern "C" {
 void MikuPan_InitUi(SDL_Window *window);
 SDL_Window *MikuPan_GetUiWindow(void);
 int MikuPan_UiIsMenuOpen(void);
+int MikuPan_UiIsMenuBarOpen(void);
 void MikuPan_UiCloseMenu(void);
 void MikuPan_UiToggleMenu(void);
 void MikuPan_RenderUi(void);

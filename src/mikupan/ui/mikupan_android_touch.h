@@ -22,6 +22,10 @@ void MikuPan_AndroidPadNotifyGamepadUsed(void);
 void MikuPan_AndroidPadSetEditMode(int enabled);
 int MikuPan_AndroidPadIsEditing(void);
 void MikuPan_AndroidPadResetLayout(void);
+/* When enabled, touches that land on the left half of the screen are
+ * ignored for the on-screen controls and never reach the game. */
+int MikuPan_AndroidPadGetDisableLeftHalf(void);
+void MikuPan_AndroidPadSetDisableLeftHalf(int enabled);
 
 #ifdef __cplusplus
 }

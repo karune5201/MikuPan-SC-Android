@@ -20,6 +20,7 @@
 #include "mikupan/ui/mikupan_rml_save_load.h"
 #include "mikupan/ui/mikupan_rml_save_point.h"
 #include "mikupan/ui/mikupan_ui.h"
+#include "mikupan/ui/mikupan_ui_saves.h"
 #include "mikupan/ui/mikupan_ui_theme.h"
 #include "os/key_cnf.h"
 
@@ -121,6 +122,7 @@ constexpr int kItemCount = static_cast<int>(sizeof(kDefaultItems) / sizeof(kDefa
 /* Runtime copy of the layout; geometry may be edited and saved by the user. */
 TouchItem g_items[kItemCount];
 bool g_layout_ready = false;
+bool g_disable_left_half = false;
 
 std::string LayoutPath()
 {
@@ -158,6 +160,8 @@ void SaveLayout()
     FILE *fp = std::fopen(LayoutPath().c_str(), "w");
     if (fp == nullptr) return;
     std::fprintf(fp, "MikuPanTouchLayout 1\n");
+    std::fprintf(fp, "option disable_left_half %d\n",
+                 g_disable_left_half ? 1 : 0);
     for (int i = 0; i < kItemCount; ++i)
     {
         const TouchItem &it = g_items[i];
@@ -170,9 +174,10 @@ void SaveLayout()
 void LoadLayout()
 {
     ResetLayoutToDefault();
+    g_disable_left_half = false;
     FILE *fp = std::fopen(LayoutPath().c_str(), "r");
     if (fp == nullptr) return;
-    char header[64] = {};
+    char header[256] = {};
     if (std::fgets(header, sizeof(header), fp) == nullptr)
     {
         std::fclose(fp);
@@ -180,9 +185,20 @@ void LoadLayout()
     }
     int idx;
     float x, y, w, h, w2, h2, font;
-    while (std::fscanf(fp, "%d %f %f %f %f %f %f %f",
-                       &idx, &x, &y, &w, &h, &w2, &h2, &font) == 8)
+    while (std::fgets(header, sizeof(header), fp) != nullptr)
     {
+        int option_value = 0;
+        if (std::sscanf(header, "option disable_left_half %d",
+                        &option_value) == 1)
+        {
+            g_disable_left_half = option_value != 0;
+            continue;
+        }
+        if (std::sscanf(header, "%d %f %f %f %f %f %f %f",
+                        &idx, &x, &y, &w, &h, &w2, &h2, &font) != 8)
+        {
+            continue;
+        }
         if (idx < 0 || idx >= kItemCount) continue;
         if (std::isnan(x) || std::isnan(y) || std::isnan(w) || std::isnan(h)
             || std::isnan(w2) || std::isnan(h2) || std::isnan(font))
@@ -420,6 +436,38 @@ bool ControlsShown()
 {
     if (g_edit_mode) return true;
     return !g_pad_used && !AnyOverlayOpen();
+}
+
+int FindSettingsItem()
+{
+    for (int i = 0; i < kItemCount; ++i)
+    {
+        if (g_items[i].behavior == B_SETTINGS) return i;
+    }
+    return -1;
+}
+
+/* While the ImGui menu bar is open (opened from the 设置 button), the 设置
+ * button stays on screen as the way out on touch-only devices. It is hidden
+ * for gamepad users, who close the menu with Home (Guide). */
+bool SettingsExitShown()
+{
+    if (g_edit_mode) return false;
+    if (g_pad_used || GamepadConnected()) return false;
+    if (MikuPan_UiIsMenuBarOpen() == 0) return false;
+    if (MikuPanUiSaves::IsOpen()) return false;
+    if (MikuPan_RmlOptionsIsOpen() || MikuPan_RmlSaveLoadIsOpen()
+        || MikuPan_RmlSavePointIsOpen() || MikuPan_RmlSavePointInputEnabled())
+    {
+        return false;
+    }
+    return true;
+}
+
+bool HitSettingsButton(const ScreenInfo &sc, float x, float y)
+{
+    const int index = FindSettingsItem();
+    return index >= 0 && HitItem(g_items[index], sc, x, y);
 }
 
 /* ------------------------------------------------------------------ */
@@ -981,6 +1029,13 @@ void DrawEditPanel(const ScreenInfo &sc)
 {
     const float ui = std::max(1.0f, sc.h / 720.0f);
     const float w = 680.0f * ui;
+    const float fs = igGetFontSize();
+    const ImGuiStyle *st = igGetStyle();
+    igPushStyleVar_Vec2(ImGuiStyleVar_FramePadding,
+        ImVec2{std::max(st->FramePadding.x, fs * 0.75f),
+               std::max(st->FramePadding.y, fs * 0.55f)});
+    igPushStyleVar_Vec2(ImGuiStyleVar_ItemSpacing,
+        ImVec2{st->ItemSpacing.x, std::max(st->ItemSpacing.y, fs * 0.35f)});
     igSetNextWindowPos(ImVec2{sc.w * 0.5f, 16.0f * ui}, ImGuiCond_Always,
                        ImVec2{0.5f, 0.0f});
     igSetNextWindowSize(ImVec2{w, 0.0f}, ImGuiCond_Always);
@@ -1034,6 +1089,14 @@ void DrawEditPanel(const ScreenInfo &sc)
     }
 
     igSeparator();
+    {
+        bool disable_left = g_disable_left_half;
+        if (igCheckbox(MikuPan_Translate("Disable Left Half Touch"), &disable_left))
+        {
+            g_disable_left_half = disable_left;
+        }
+    }
+    igSeparator();
     if (igButton(MikuPan_Translate("Save and Exit"), ImVec2{0.0f, 0.0f}))
     {
         MikuPan_AndroidPadSetEditMode(0);
@@ -1048,6 +1111,7 @@ void DrawEditPanel(const ScreenInfo &sc)
     g_editor_rect_valid = true;
 
     igEnd();
+    igPopStyleVar(2);
 }
 
 } // namespace
@@ -1084,9 +1148,14 @@ int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event)
     {
         if (event->motion.which != SDL_TOUCH_MOUSEID) return 0;
         if (g_synth_consumed) return 1;
-        if (!ControlsShown()) return 0;
         const ScreenInfo sc = GetScreenInfo();
         if (sc.w <= 0.0f || sc.h <= 0.0f) return 0;
+        /* Menu open: the touch is for ImGui, except on the 设置 button that
+         * closes the menu again. */
+        if (SettingsExitShown())
+            return HitSettingsButton(sc, event->motion.x, event->motion.y) ? 1 : 0;
+        if (!ControlsShown()) return 0;
+        if (g_disable_left_half && event->motion.x < sc.w * 0.5f) return 1;
         if (g_page == PAGE_CAMERA) return 1;
         return FindItemAt(event->motion.x, event->motion.y, sc, g_page) >= 0;
     }
@@ -1096,7 +1165,23 @@ int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event)
         if (type == SDL_EVENT_MOUSE_BUTTON_DOWN)
         {
             g_synth_consumed = false;
+            const ScreenInfo sc = GetScreenInfo();
+            if (sc.w <= 0.0f || sc.h <= 0.0f) return 0;
+            if (SettingsExitShown())
+            {
+                if (HitSettingsButton(sc, event->button.x, event->button.y))
+                {
+                    g_synth_consumed = true;
+                    return 1;
+                }
+                return 0;
+            }
             if (!ControlsShown()) return 0;
+            if (g_disable_left_half && event->button.x < sc.w * 0.5f)
+            {
+                g_synth_consumed = true;
+                return 1;
+            }
             /* The finder page aims with the right half of the screen; a
              * touch there must never reach the game as a left click. */
             if (g_page == PAGE_CAMERA)
@@ -1104,8 +1189,6 @@ int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event)
                 g_synth_consumed = true;
                 return 1;
             }
-            const ScreenInfo sc = GetScreenInfo();
-            if (sc.w <= 0.0f || sc.h <= 0.0f) return 0;
             if (FindItemAt(event->button.x, event->button.y, sc, g_page) >= 0)
             {
                 g_synth_consumed = true;
@@ -1186,6 +1269,32 @@ void MikuPan_AndroidPadResetLayout(void)
     SaveLayout();
 }
 
+int MikuPan_AndroidPadGetDisableLeftHalf(void)
+{
+    EnsureLayout();
+    return g_disable_left_half ? 1 : 0;
+}
+
+void MikuPan_AndroidPadSetDisableLeftHalf(int enabled)
+{
+    EnsureLayout();
+    g_disable_left_half = enabled != 0;
+    SaveLayout();
+    if (g_disable_left_half && !g_edit_mode)
+    {
+        const ScreenInfo sc = GetScreenInfo();
+        for (TouchFinger &f : g_fingers)
+        {
+            if (f.active && f.start_x < sc.w * 0.5f)
+            {
+                f.active = false;
+                f.item = -1;
+                f.id = 0;
+            }
+        }
+    }
+}
+
 void MikuPan_AndroidPadProcessEvent(const SDL_Event *event)
 {
     if (event == NULL) return;
@@ -1255,11 +1364,22 @@ void MikuPan_AndroidPadProcessEvent(const SDL_Event *event)
                 return;
             }
             g_pad_used = false;
-            if (!ControlsShown()) return;
             const ScreenInfo sc = GetScreenInfo();
             if (sc.w <= 0.0f || sc.h <= 0.0f) return;
             const float x = event->tfinger.x * sc.w;
             const float y = event->tfinger.y * sc.h;
+            if (!ControlsShown())
+            {
+                /* The ImGui menu is open: tapping the on-screen 设置 button
+                 * closes it again (touch-only exit). */
+                if (SettingsExitShown() && HitSettingsButton(sc, x, y))
+                {
+                    MikuPan_UiToggleMenu();
+                    ClearFingers();
+                }
+                return;
+            }
+            if (g_disable_left_half && x < sc.w * 0.5f) return;
             int item = FindItemAt(x, y, sc, g_page);
             if (item < 0 && g_page == PAGE_CAMERA && x < sc.w * 0.5f)
             {
@@ -1403,12 +1523,22 @@ void MikuPan_AndroidPadRender(void)
     EnsureLayout();
     const ScreenInfo sc = GetScreenInfo();
     if (sc.w <= 0.0f || sc.h <= 0.0f) return;
-    if (!ControlsShown()) return;
 
     ImDrawList *dl = igGetForegroundDrawList_Nil();
     if (dl == nullptr) return;
 
     const float th = std::max(2.0f, sc.h / 900.0f);
+    if (!ControlsShown())
+    {
+        /* Keep only the 设置 button on screen while the ImGui menu is open
+         * so touch-only players can close it from the same spot. */
+        if (SettingsExitShown())
+        {
+            const int settings = FindSettingsItem();
+            if (settings >= 0) DrawItem(dl, settings, sc, th);
+        }
+        return;
+    }
     for (int i = 0; i < kItemCount; ++i)
     {
         DrawItem(dl, i, sc, th);

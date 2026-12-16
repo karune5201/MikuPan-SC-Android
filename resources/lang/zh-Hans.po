@@ -3610,6 +3610,9 @@ msgstr "虚拟按键布局..."
 msgid "Touch Layout Editor"
 msgstr "虚拟按键布局编辑"
 
+msgid "Disable Left Half Touch"
+msgstr "禁用左半屏触控"
+
 msgid "Drag a control to move it. Pinch with two fingers or use the buttons to resize it."
 msgstr "拖动按键可移动位置，双指捏合或使用按钮可放大缩小。"
 

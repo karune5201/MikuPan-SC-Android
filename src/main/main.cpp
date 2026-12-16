@@ -575,6 +575,15 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
         MikuPan_AndroidPadNotifyGamepadUsed();
     }
     MikuPan_AndroidPadProcessEvent(event);
+    /* SDL also accumulates relative mouse motion for the mouse events it
+     * synthesizes from touches. The finder view reads the relative mouse
+     * state, so touching the on-screen controls made the camera jump. Drop
+     * the delta from touch-derived motion; the touch sticks drive the view. */
+    if (event->type == SDL_EVENT_MOUSE_MOTION
+        && event->motion.which == SDL_TOUCH_MOUSEID)
+    {
+        SDL_GetRelativeMouseState(NULL, NULL);
+    }
     const bool touch_consumed_ui =
         MikuPan_AndroidPadConsumeUiEvent(event) != 0;
 #endif

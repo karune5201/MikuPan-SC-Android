@@ -1455,6 +1455,18 @@ void MikuPan_UiSettingsRender(void)
                 MikuPan_ControllerResetBindings();
             }
 
+#ifdef __ANDROID__
+            igSeparator();
+            {
+                bool disable_left = MikuPan_AndroidPadGetDisableLeftHalf() != 0;
+                if (igCheckbox(MikuPan_Translate("Disable Left Half Touch"),
+                               &disable_left))
+                {
+                    MikuPan_AndroidPadSetDisableLeftHalf(disable_left ? 1 : 0);
+                }
+            }
+#endif
+
             igEndMenu();
         }
 
