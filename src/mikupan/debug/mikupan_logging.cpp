@@ -16,8 +16,12 @@
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <deque>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <vector>
 
 namespace
@@ -28,6 +32,75 @@ constexpr const char* kPattern = "[%H:%M:%S.%e] [%^%l%$] %v";
 
 std::mutex g_logger_mutex;
 std::shared_ptr<spdlog::logger> g_logger;
+
+/* Recent log lines for the in-game log viewer. Bounded so long sessions do
+ * not grow memory without limit. */
+constexpr size_t kLogHistoryMaxLines = 600;
+constexpr size_t kLogHistoryMaxBytes = 1024;
+std::mutex g_log_history_mutex;
+std::deque<std::string> g_log_history;
+
+const char* LogLevelTag(MikuPan_LogLevel level)
+{
+    switch (level)
+    {
+    case MIKUPAN_LOG_TRACE:
+        return "TRACE";
+    case MIKUPAN_LOG_DEBUG:
+        return "DEBUG";
+    case MIKUPAN_LOG_INFO:
+        return "INFO";
+    case MIKUPAN_LOG_WARN:
+        return "WARN";
+    case MIKUPAN_LOG_ERROR:
+        return "ERROR";
+    case MIKUPAN_LOG_CRITICAL:
+        return "CRITICAL";
+    default:
+        return "INFO";
+    }
+}
+
+void AppendLogHistory(MikuPan_LogLevel level, const char* message, size_t length)
+{
+    if (level == MIKUPAN_LOG_OFF || message == nullptr) return;
+
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    char prefix[64];
+    const int prefix_length = std::snprintf(prefix, sizeof(prefix),
+        "[%02d:%02d:%02d] [%s] ", local.tm_hour, local.tm_min, local.tm_sec,
+        LogLevelTag(level));
+    std::string line;
+    if (prefix_length > 0)
+    {
+        line.assign(prefix, std::min(
+            static_cast<size_t>(prefix_length), sizeof(prefix) - 1));
+    }
+
+    const size_t room = kLogHistoryMaxBytes > line.size()
+        ? kLogHistoryMaxBytes - line.size() : 0;
+    const size_t take = std::min(length, room);
+    line.reserve(line.size() + take + 3);
+    for (size_t i = 0; i < take; ++i)
+    {
+        const char c = message[i];
+        line.push_back((c == '\n' || c == '\r') ? ' ' : c);
+    }
+    if (length > take) line += "...";
+
+    std::lock_guard<std::mutex> lock(g_log_history_mutex);
+    g_log_history.push_back(std::move(line));
+    while (g_log_history.size() > kLogHistoryMaxLines)
+    {
+        g_log_history.pop_front();
+    }
+}
 
 spdlog::level::level_enum ToSpdlogLevel(MikuPan_LogLevel level)
 {
@@ -122,6 +195,7 @@ void LogWithArgs(MikuPan_LogLevel level, const char* fmt, va_list args)
         static constexpr const char null_format[] = "(null log format)";
         logger->log(spdlog_level, spdlog::string_view_t(
             null_format, sizeof(null_format) - 1));
+        AppendLogHistory(level, null_format, sizeof(null_format) - 1);
         return;
     }
 
@@ -143,6 +217,8 @@ void LogWithArgs(MikuPan_LogLevel level, const char* fmt, va_list args)
     {
         logger->log(spdlog_level, spdlog::string_view_t(
             stack_buffer.data(), static_cast<size_t>(written)));
+        AppendLogHistory(level, stack_buffer.data(),
+                         static_cast<size_t>(written));
         return;
     }
 
@@ -163,6 +239,7 @@ void LogWithArgs(MikuPan_LogLevel level, const char* fmt, va_list args)
         static_cast<size_t>(resized_written), buffer.size() - 1);
     logger->log(spdlog_level,
                 spdlog::string_view_t(buffer.data(), message_length));
+    AppendLogHistory(level, buffer.data(), message_length);
 }
 
 void LogVariadic(MikuPan_LogLevel level, const char* fmt, va_list args)
@@ -234,6 +311,35 @@ MikuPan_LogLevel MikuPan_GetLogLevel(void)
 void MikuPan_FlushLog(void)
 {
     MikuPan::Logging::GetLogger()->flush();
+}
+
+int MikuPan_LogHistoryCount(void)
+{
+    std::lock_guard<std::mutex> lock(g_log_history_mutex);
+    return static_cast<int>(g_log_history.size());
+}
+
+int MikuPan_LogHistoryLine(int index, char* buffer, int buffer_size)
+{
+    if (buffer == nullptr || buffer_size <= 0) return 0;
+    std::lock_guard<std::mutex> lock(g_log_history_mutex);
+    if (index < 0 || static_cast<size_t>(index) >= g_log_history.size())
+    {
+        buffer[0] = '\0';
+        return 0;
+    }
+    const std::string& line = g_log_history[static_cast<size_t>(index)];
+    const size_t length = std::min(
+        line.size(), static_cast<size_t>(buffer_size - 1));
+    std::memcpy(buffer, line.data(), length);
+    buffer[length] = '\0';
+    return static_cast<int>(length);
+}
+
+void MikuPan_LogHistoryClear(void)
+{
+    std::lock_guard<std::mutex> lock(g_log_history_mutex);
+    g_log_history.clear();
 }
 
 void MikuPan_LogV(MikuPan_LogLevel level, const char* fmt, va_list args)

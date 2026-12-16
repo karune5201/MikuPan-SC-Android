@@ -19,8 +19,10 @@
 #include "mikupan_ui_theme.h"
 #include "mikupan_rml_options.h"
 #include "mikupan_version.h"
+#include "mikupan/debug/mikupan_logging.h"
 #include <stdio.h>
 #include <string.h>
+#include <string>
 #ifdef __ANDROID__
 #include <algorithm>
 #include <SDL3/SDL_cpuinfo.h>
@@ -44,6 +46,8 @@ void MikuPan_ImPlot_DestroyContext(void);
 
 int show_menu_bar = 0;
 static SDL_Window* ui_window = NULL;
+static bool show_log_window = false;
+static bool log_auto_scroll = true;
 
 const int no_navigation_window =
     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDecoration
@@ -57,7 +61,7 @@ SDL_Window* MikuPan_GetUiWindow(void)
 
 int MikuPan_UiIsMenuOpen(void)
 {
-    return show_menu_bar != 0 || MikuPanUiSaves::IsOpen();
+    return show_menu_bar != 0 || show_log_window || MikuPanUiSaves::IsOpen();
 }
 
 int MikuPan_UiIsMenuBarOpen(void)
@@ -120,9 +124,90 @@ void MikuPan_DrawUi(void)
 {
     MikuPan_UiHandleShortcuts();
     MikuPan_UiMenuBar();
+    MikuPan_UiLogWindowRender();
 
     MikuPan_UiDebugWindowsRender();
     MikuPanUiSaves::Draw(ui_window);
+}
+
+void MikuPan_UiLogWindowToggle(void)
+{
+    show_log_window = !show_log_window;
+}
+
+int MikuPan_UiLogWindowIsOpen(void)
+{
+    return show_log_window ? 1 : 0;
+}
+
+static void MikuPan_CopyLogToClipboard(void)
+{
+    const int count = MikuPan_LogHistoryCount();
+    std::string all;
+    char line[1200];
+    for (int i = 0; i < count; ++i)
+    {
+        if (MikuPan_LogHistoryLine(i, line, sizeof(line)) > 0)
+        {
+            all += line;
+            all += '\n';
+        }
+    }
+    if (!all.empty())
+    {
+        igSetClipboardText(all.c_str());
+    }
+}
+
+void MikuPan_UiLogWindowRender(void)
+{
+    if (!show_log_window) return;
+
+    const float ui_scale = MikuPan_UiThemeGetDisplayScale();
+    const float scale = ui_scale > 0.0f ? ui_scale : 1.0f;
+    ImGuiIO *io = igGetIO_Nil();
+    igSetNextWindowSize(
+        ImVec2{io->DisplaySize.x * 0.72f, io->DisplaySize.y * 0.62f},
+        ImGuiCond_FirstUseEver);
+    if (!igBegin(MikuPan_Translate("Log"), &show_log_window,
+                 ImGuiWindowFlags_NoCollapse))
+    {
+        igEnd();
+        return;
+    }
+
+    if (igButton(MikuPan_Translate("Copy Log"), ImVec2{0.0f, 0.0f}))
+    {
+        MikuPan_CopyLogToClipboard();
+    }
+    igSameLine(0.0f, 8.0f * scale);
+    if (igButton(MikuPan_Translate("Clear Log"), ImVec2{0.0f, 0.0f}))
+    {
+        MikuPan_LogHistoryClear();
+    }
+    igSameLine(0.0f, 8.0f * scale);
+    igCheckbox(MikuPan_Translate("Auto-scroll"), &log_auto_scroll);
+    igSeparator();
+
+    if (igBeginChild_Str("##log_lines", ImVec2{0.0f, 0.0f}, 0,
+                         ImGuiWindowFlags_HorizontalScrollbar))
+    {
+        char line[1200];
+        const int count = MikuPan_LogHistoryCount();
+        for (int i = 0; i < count; ++i)
+        {
+            if (MikuPan_LogHistoryLine(i, line, sizeof(line)) > 0)
+            {
+                igTextUnformatted(line, NULL);
+            }
+        }
+        if (log_auto_scroll && igGetScrollMaxY() > 0.0f)
+        {
+            igSetScrollHereY(1.0f);
+        }
+    }
+    igEndChild();
+    igEnd();
 }
 
 void MikuPan_DrawMissingDataUi(const char *missing_file)

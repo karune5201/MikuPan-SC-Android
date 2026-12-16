@@ -3666,3 +3666,15 @@ msgstr "探索"
 
 msgid "Movie"
 msgstr "影片"
+
+msgid "Log"
+msgstr "日志"
+
+msgid "Clear Log"
+msgstr "清空日志"
+
+msgid "Copy Log"
+msgstr "复制日志"
+
+msgid "Auto-scroll"
+msgstr "自动滚动"

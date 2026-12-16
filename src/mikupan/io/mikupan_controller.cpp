@@ -2380,6 +2380,14 @@ void MikuPan_FinderMouseUpdate(void)
 
     finder_mouse_requested = 0;
 
+#ifdef __ANDROID__
+    /* Android has no mouse-look: the on-screen right-half aim pad drives the
+     * view through the right stick. Touch input is also synthesized into
+     * mouse motion by SDL, which would otherwise turn every screen swipe
+     * into camera movement. */
+    want = 0;
+#endif
+
     if (want == finder_mouse_active)
     {
         return;
@@ -2407,10 +2415,18 @@ int MikuPan_FinderMouseConsume(float *dx, float *dy)
     float mx = 0.0f;
     float my = 0.0f;
 
+#ifdef __ANDROID__
+    /* Touches are also delivered as SDL mouse motion with relative deltas
+     * accumulated from them. Never read the relative mouse state here; the
+     * touch aim/move sticks are the only view control. Drop anything
+     * accumulated in the meantime so it cannot leak into a later frame. */
+    SDL_GetRelativeMouseState(NULL, NULL);
+#else
     if (finder_mouse_active && MikuPan_GameplayInputAvailable())
     {
         SDL_GetRelativeMouseState(&mx, &my);
     }
+#endif
 
     if (dx != NULL)
     {

@@ -1479,6 +1479,12 @@ void MikuPan_UiSettingsRender(void)
         }
 #endif
 
+        if (igMenuItem_Bool(MikuPan_Translate("Log"), NULL,
+                            MikuPan_UiLogWindowIsOpen() != 0, true))
+        {
+            MikuPan_UiLogWindowToggle();
+        }
+
         igSeparator();
         MikuPanUiSaves::MenuItem();
 

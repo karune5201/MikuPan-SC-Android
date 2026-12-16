@@ -431,6 +431,34 @@ static u_int MikuPan_GetSdlFileSize(const char *filename)
     return static_cast<u_int>(size);
 }
 
+#ifdef __ANDROID__
+/* Game data may be packed inside the APK under assets/. Both disc images
+ * have to be present for the bundled data to count as a playable game. */
+const char *MikuPan_AndroidAssetsDataFolder(void)
+{
+    static const char *const candidates[] = {
+        "assets://",
+        "assets://binary/",
+        "assets://game/",
+    };
+    static const char *found = nullptr;
+    if (found != nullptr) return found;
+
+    for (const char *folder : candidates)
+    {
+        const std::string hd = std::string(folder) + "IMG_HD.BIN";
+        const std::string bd = std::string(folder) + "IMG_BD.BIN";
+        if (MikuPan_GetSdlFileSize(hd.c_str()) > 0
+            && MikuPan_GetSdlFileSize(bd.c_str()) > 0)
+        {
+            found = folder;
+            return found;
+        }
+    }
+    return nullptr;
+}
+#endif
+
 static bool MikuPan_ReadSdlFileRange(const char *filename,
                                      Sint64 offset,
                                      void *buffer,

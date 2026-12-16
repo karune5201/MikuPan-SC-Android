@@ -763,6 +763,21 @@ extern "C" void MikuPan_LoadConfiguration(const char *filename)
     }
 #endif
 
+#ifdef __ANDROID__
+    /* Game data packed into the APK's assets folder takes priority over any
+     * folder path: when the APK carries the game, it starts without asking
+     * for a folder. Without bundled data the configured folder stays in
+     * use, and the missing-data dialog asks the player to pick one. */
+    if (const char *assets_folder = MikuPan_AndroidAssetsDataFolder())
+    {
+        std::strncpy(mikupan_configuration.data_folder, assets_folder,
+                     sizeof(mikupan_configuration.data_folder) - 1);
+        mikupan_configuration.data_folder
+            [sizeof(mikupan_configuration.data_folder) - 1] = '\0';
+        info_log("Using game data bundled in APK assets: %s", assets_folder);
+    }
+#endif
+
     MikuPan_ConfigurationValidate();
 }
 

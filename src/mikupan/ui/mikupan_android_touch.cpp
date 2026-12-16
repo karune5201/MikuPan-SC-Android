@@ -342,9 +342,11 @@ bool ItemShown(int index, int page)
 {
     if ((g_items[index].page_mask & (1u << page)) == 0) return false;
     /* While a gamepad is connected / in use, the on-screen settings button
-     * is hidden; the gamepad's Home (Guide) button opens the menu instead. */
-    if (g_items[index].behavior == B_SETTINGS && !g_edit_mode
-        && (g_pad_used || GamepadConnected()))
+     * is hidden; the gamepad's Home (Guide) button opens the menu instead.
+     * It is hidden in the layout editor too: that page has its own Save and
+     * Exit button. */
+    if (g_items[index].behavior == B_SETTINGS
+        && (g_edit_mode || g_pad_used || GamepadConnected()))
     {
         return false;
     }
@@ -436,38 +438,6 @@ bool ControlsShown()
 {
     if (g_edit_mode) return true;
     return !g_pad_used && !AnyOverlayOpen();
-}
-
-int FindSettingsItem()
-{
-    for (int i = 0; i < kItemCount; ++i)
-    {
-        if (g_items[i].behavior == B_SETTINGS) return i;
-    }
-    return -1;
-}
-
-/* While the ImGui menu bar is open (opened from the 设置 button), the 设置
- * button stays on screen as the way out on touch-only devices. It is hidden
- * for gamepad users, who close the menu with Home (Guide). */
-bool SettingsExitShown()
-{
-    if (g_edit_mode) return false;
-    if (g_pad_used || GamepadConnected()) return false;
-    if (MikuPan_UiIsMenuBarOpen() == 0) return false;
-    if (MikuPanUiSaves::IsOpen()) return false;
-    if (MikuPan_RmlOptionsIsOpen() || MikuPan_RmlSaveLoadIsOpen()
-        || MikuPan_RmlSavePointIsOpen() || MikuPan_RmlSavePointInputEnabled())
-    {
-        return false;
-    }
-    return true;
-}
-
-bool HitSettingsButton(const ScreenInfo &sc, float x, float y)
-{
-    const int index = FindSettingsItem();
-    return index >= 0 && HitItem(g_items[index], sc, x, y);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1150,14 +1120,14 @@ int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event)
         if (g_synth_consumed) return 1;
         const ScreenInfo sc = GetScreenInfo();
         if (sc.w <= 0.0f || sc.h <= 0.0f) return 0;
-        /* Menu open: the touch is for ImGui, except on the 设置 button that
-         * closes the menu again. */
-        if (SettingsExitShown())
-            return HitSettingsButton(sc, event->motion.x, event->motion.y) ? 1 : 0;
+        /* With the menu open the touch belongs to ImGui. */
         if (!ControlsShown()) return 0;
+        /* Pressing a virtual button consumes the touch even when the left
+         * half is locked; only empty spots on the locked half are blocked. */
+        if (FindItemAt(event->motion.x, event->motion.y, sc, g_page) >= 0) return 1;
         if (g_disable_left_half && event->motion.x < sc.w * 0.5f) return 1;
         if (g_page == PAGE_CAMERA) return 1;
-        return FindItemAt(event->motion.x, event->motion.y, sc, g_page) >= 0;
+        return 0;
     }
     if (type == SDL_EVENT_MOUSE_BUTTON_DOWN || type == SDL_EVENT_MOUSE_BUTTON_UP)
     {
@@ -1167,16 +1137,12 @@ int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event)
             g_synth_consumed = false;
             const ScreenInfo sc = GetScreenInfo();
             if (sc.w <= 0.0f || sc.h <= 0.0f) return 0;
-            if (SettingsExitShown())
-            {
-                if (HitSettingsButton(sc, event->button.x, event->button.y))
-                {
-                    g_synth_consumed = true;
-                    return 1;
-                }
-                return 0;
-            }
             if (!ControlsShown()) return 0;
+            if (FindItemAt(event->button.x, event->button.y, sc, g_page) >= 0)
+            {
+                g_synth_consumed = true;
+                return 1;
+            }
             if (g_disable_left_half && event->button.x < sc.w * 0.5f)
             {
                 g_synth_consumed = true;
@@ -1185,11 +1151,6 @@ int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event)
             /* The finder page aims with the right half of the screen; a
              * touch there must never reach the game as a left click. */
             if (g_page == PAGE_CAMERA)
-            {
-                g_synth_consumed = true;
-                return 1;
-            }
-            if (FindItemAt(event->button.x, event->button.y, sc, g_page) >= 0)
             {
                 g_synth_consumed = true;
                 return 1;
@@ -1280,19 +1241,6 @@ void MikuPan_AndroidPadSetDisableLeftHalf(int enabled)
     EnsureLayout();
     g_disable_left_half = enabled != 0;
     SaveLayout();
-    if (g_disable_left_half && !g_edit_mode)
-    {
-        const ScreenInfo sc = GetScreenInfo();
-        for (TouchFinger &f : g_fingers)
-        {
-            if (f.active && f.start_x < sc.w * 0.5f)
-            {
-                f.active = false;
-                f.item = -1;
-                f.id = 0;
-            }
-        }
-    }
 }
 
 void MikuPan_AndroidPadProcessEvent(const SDL_Event *event)
@@ -1368,19 +1316,9 @@ void MikuPan_AndroidPadProcessEvent(const SDL_Event *event)
             if (sc.w <= 0.0f || sc.h <= 0.0f) return;
             const float x = event->tfinger.x * sc.w;
             const float y = event->tfinger.y * sc.h;
-            if (!ControlsShown())
-            {
-                /* The ImGui menu is open: tapping the on-screen 设置 button
-                 * closes it again (touch-only exit). */
-                if (SettingsExitShown() && HitSettingsButton(sc, x, y))
-                {
-                    MikuPan_UiToggleMenu();
-                    ClearFingers();
-                }
-                return;
-            }
-            if (g_disable_left_half && x < sc.w * 0.5f) return;
+            if (!ControlsShown()) return;
             int item = FindItemAt(x, y, sc, g_page);
+            if (item < 0 && g_disable_left_half && x < sc.w * 0.5f) return;
             if (item < 0 && g_page == PAGE_CAMERA && x < sc.w * 0.5f)
             {
                 /* The camera page uses the whole right half as the view
@@ -1528,17 +1466,9 @@ void MikuPan_AndroidPadRender(void)
     if (dl == nullptr) return;
 
     const float th = std::max(2.0f, sc.h / 900.0f);
-    if (!ControlsShown())
-    {
-        /* Keep only the 设置 button on screen while the ImGui menu is open
-         * so touch-only players can close it from the same spot. */
-        if (SettingsExitShown())
-        {
-            const int settings = FindSettingsItem();
-            if (settings >= 0) DrawItem(dl, settings, sc, th);
-        }
-        return;
-    }
+    /* Overlays (menu, options, save dialogs) and gamepad use hide the whole
+     * virtual pad, including the 设置 button. */
+    if (!ControlsShown()) return;
     for (int i = 0; i < kItemCount; ++i)
     {
         DrawItem(dl, i, sc, th);

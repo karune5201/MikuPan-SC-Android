@@ -58,6 +58,12 @@ bool MikuPan_ResolveBasePath(const char* path, char* buffer, size_t buffer_size)
 /* SDL's Android asset loader expects a name relative to the APK assets root.
    The returned pointer refers to the supplied string. */
 const char *MikuPan_GetSdlPath(const char *path);
+#ifdef __ANDROID__
+/* Returns the assets:// data folder when the APK carries the game files in
+   its assets folder, or NULL when the game data must come from a folder
+   picked by the user. The returned pointer is static. */
+const char *MikuPan_AndroidAssetsDataFolder(void);
+#endif
 void MikuPan_ShowFolderDialog(SDL_DialogFileCallback callback, void *userdata,
                               SDL_Window *window, const char *start);
 u_char MikuPan_ReadFile(const char *filename, void *buffer, int size);

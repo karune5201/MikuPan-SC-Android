@@ -32,6 +32,14 @@ void MikuPan_SetLogLevel(MikuPan_LogLevel level);
 MikuPan_LogLevel MikuPan_GetLogLevel(void);
 void MikuPan_FlushLog(void);
 
+/* In-memory ring buffer of the most recent log lines, used by the in-game
+ * log viewer in the settings menu. Index 0 is the oldest kept line. */
+int MikuPan_LogHistoryCount(void);
+/* Copies one line (without trailing newline) into buffer and returns the
+ * number of characters written, or 0 when the index is out of range. */
+int MikuPan_LogHistoryLine(int index, char* buffer, int buffer_size);
+void MikuPan_LogHistoryClear(void);
+
 void MikuPan_LogV(MikuPan_LogLevel level, const char* fmt, va_list args)
     MIKUPAN_PRINTF_FORMAT(2, 0);
 void MikuPan_Log(MikuPan_LogLevel level, const char* fmt, ...)
