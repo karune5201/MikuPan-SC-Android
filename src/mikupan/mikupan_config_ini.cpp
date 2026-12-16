@@ -135,7 +135,7 @@ void LogAndroidGameDataSearch(const std::filesystem::path& dir)
     const bool bd =
         std::filesystem::is_regular_file(dir / "IMG_BD.BIN", error);
     info_log("PS2 disc images in %s: IMG_HD.BIN=%d IMG_BD.BIN=%d",
-             dir.u8string().c_str(), hd ? 1 : 0, bd ? 1 : 0);
+             dir.string().c_str(), hd ? 1 : 0, bd ? 1 : 0);
 
     /* Lower-case or otherwise differently named images cannot be opened by
      * the game, which asks for IMG_HD.BIN / IMG_BD.BIN by exact name. */
@@ -153,7 +153,7 @@ void LogAndroidGameDataSearch(const std::filesystem::path& dir)
             && (upper == "IMG_HD.BIN" || upper == "IMG_BD.BIN"))
         {
             info_log("Found %s in %s; rename it to %s for the game to use it",
-                     name.c_str(), dir.u8string().c_str(), upper.c_str());
+                     name.c_str(), dir.string().c_str(), upper.c_str());
         }
     }
 }
@@ -905,7 +905,7 @@ extern "C" void MikuPan_LoadConfiguration(const char *filename)
         }
         if (ok)
         {
-            const std::string folder = found.u8string();
+            const std::string folder = found.string();
             std::strncpy(mikupan_configuration.data_folder, folder.c_str(),
                          sizeof(mikupan_configuration.data_folder) - 1);
             mikupan_configuration.data_folder
