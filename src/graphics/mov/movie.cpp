@@ -296,6 +296,7 @@ typedef struct {
     double frame_duration;
     double start_time;
     unsigned long long tick;
+    unsigned long long skip_start_tick;
 } MoviePlaybackState;
 
 static MoviePlaybackState g_movie_playback = {0};
@@ -720,11 +721,31 @@ static int stepMovPlayback(void)
     movVblankPad();
     applyMovieAudioGain();
 
-    if (START_PRESSED() != 0
-        && g_movie_playback.tick >= 31
-        && movie_wrk.play_event_sta != 7)
+    if (movie_wrk.play_event_sta != 7)
     {
-        return 0;
+        /* Skip only after holding START for about a second of movie time.
+         * A single stray press (a finger landing while the screen is still
+         * changing) must not drop an opening movie right after it starts. */
+        if (START_PRESSED() != 0)
+        {
+            if (g_movie_playback.skip_start_tick == 0)
+            {
+                g_movie_playback.skip_start_tick = g_movie_playback.tick + 1;
+            }
+            if (g_movie_playback.tick >= 31
+                && g_movie_playback.tick >= g_movie_playback.skip_start_tick + 30)
+            {
+                info_log("Movie skipped by held START: event=%d frame=%d tick=%llu",
+                         (int)movie_wrk.play_event_no,
+                         g_vd.current_frame,
+                         (unsigned long long)g_movie_playback.tick);
+                return 0;
+            }
+        }
+        else
+        {
+            g_movie_playback.skip_start_tick = 0;
+        }
     }
 
 #ifdef _WIN32
@@ -919,11 +940,6 @@ static int readMpeg(VideoDecoder *vd, ReadBuffer *rb)
     }
 
     vd->current_frame++;
-
-    if (START_PRESSED() != 0 && vd->current_frame >= 31 && movie_wrk.play_event_sta != 7)
-    {
-        videoDec.state = 1;
-    }
 
     int strideBytes = 0;
     const unsigned char *rgba = movvid_rgba_ptr(vd->mov, &strideBytes);

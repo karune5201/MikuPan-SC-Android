@@ -13,6 +13,7 @@
 #include "ingame/info/inf_disp.h"
 #include "mikupan/io/mikupan_file.h"
 #include "mikupan/io/mikupan_controller.h"
+#include "mikupan/debug/mikupan_logging.h"
 #include "mikupan/mikupan_config.h"
 #include "mikupan/mikupan_memory.h"
 #include "mikupan/mikupan_i18n.h"
@@ -653,6 +654,8 @@ private:
     SDL_Window* window = nullptr;
 };
 
+static std::string MikuPanRmlNormalizePath(const std::string& source);
+
 class MikuPanRmlRenderInterface final : public Rml::RenderInterface
 {
 public:
@@ -1212,17 +1215,20 @@ private:
             normalized.erase(0, 1);
         }
 
+        normalized = MikuPanRmlNormalizePath(normalized);
         SDL_Surface* surface = SDL_LoadPNG(MikuPan_GetSdlPath(normalized.c_str()));
         if (surface != nullptr)
         {
             return surface;
         }
 
-        std::array<std::string, 3> candidates = {
-            normalized,
-            std::string("resources/rml/") + normalized,
-            std::string("resources/") + normalized,
-        };
+        std::vector<std::string> candidates = {normalized};
+        if (normalized.rfind("assets://", 0) != 0
+            && normalized.find(':') == std::string::npos)
+        {
+            candidates.push_back(std::string("resources/rml/") + normalized);
+            candidates.push_back(std::string("resources/") + normalized);
+        }
 
         for (const std::string& candidate : candidates)
         {
@@ -1298,6 +1304,154 @@ private:
     unsigned int white_texture_id = 0;
 };
 
+/* RmlUi's stock file interface uses C stdio, which cannot reach files packed
+ * inside the APK. Route document and style sheet loads through SDL so both
+ * "assets://" paths and ordinary files open on every platform. */
+static std::string MikuPanRmlNormalizePath(const std::string& source)
+{
+    std::string path = source;
+    std::replace(path.begin(), path.end(), '\\', '/');
+
+    std::string prefix;
+    bool absolute = false;
+    const size_t scheme = path.find("://");
+    if (scheme != std::string::npos)
+    {
+        const size_t slash = path.find('/', scheme + 3);
+        if (slash == std::string::npos)
+        {
+            return path;
+        }
+        prefix = path.substr(0, slash);
+        path.erase(0, slash);
+        absolute = true;
+    }
+    else
+    {
+        if (path.find(':') != std::string::npos)
+        {
+            return path;
+        }
+        absolute = !path.empty() && path[0] == '/';
+    }
+
+    std::vector<std::string> parts;
+    size_t index = 0;
+    while (index < path.size())
+    {
+        while (index < path.size() && path[index] == '/')
+        {
+            ++index;
+        }
+        size_t end = index;
+        while (end < path.size() && path[end] != '/')
+        {
+            ++end;
+        }
+        if (end > index)
+        {
+            std::string segment = path.substr(index, end - index);
+            if (segment == ".")
+            {
+            }
+            else if (segment == "..")
+            {
+                if (!parts.empty() && parts.back() != "..")
+                {
+                    parts.pop_back();
+                }
+                else if (!absolute)
+                {
+                    parts.push_back(std::move(segment));
+                }
+            }
+            else
+            {
+                parts.push_back(std::move(segment));
+            }
+        }
+        index = end;
+    }
+
+    std::string result = prefix;
+    if (absolute)
+    {
+        result.push_back('/');
+    }
+    for (size_t i = 0; i < parts.size(); ++i)
+    {
+        if (i > 0)
+        {
+            result.push_back('/');
+        }
+        result += parts[i];
+    }
+    if (result.empty() && absolute)
+    {
+        result = "/";
+    }
+    return result;
+}
+
+class MikuPanRmlFileInterface final : public Rml::FileInterface
+{
+public:
+    Rml::FileHandle Open(const Rml::String& path) override
+    {
+        const std::string normalized = MikuPanRmlNormalizePath(path);
+        if (normalized.empty())
+        {
+            return nullptr;
+        }
+
+        const char* sdl_path = MikuPan_GetSdlPath(normalized.c_str());
+        SDL_IOStream* stream = SDL_IOFromFile(sdl_path, "rb");
+        if (stream == nullptr && normalized.rfind("assets://", 0) != 0)
+        {
+            char resolved[1024];
+            if (MikuPan_ResolveBasePath(normalized.c_str(), resolved,
+                                        sizeof(resolved)))
+            {
+                stream = SDL_IOFromFile(MikuPan_GetSdlPath(resolved), "rb");
+            }
+        }
+
+        if (stream == nullptr)
+        {
+            info_log("RML: unable to open '%s'", normalized.c_str());
+            return nullptr;
+        }
+        return static_cast<Rml::FileHandle>(stream);
+    }
+
+    void Close(Rml::FileHandle file) override
+    {
+        SDL_CloseIO(static_cast<SDL_IOStream*>(file));
+    }
+
+    size_t Read(void* buffer, size_t size, Rml::FileHandle file) override
+    {
+        if (buffer == nullptr || size == 0)
+        {
+            return 0;
+        }
+        return SDL_ReadIO(static_cast<SDL_IOStream*>(file), buffer, size);
+    }
+
+    bool Seek(Rml::FileHandle file, long offset, int origin) override
+    {
+        const SDL_IOWhence whence = origin == SEEK_END ? SDL_IO_SEEK_END
+            : origin == SEEK_CUR ? SDL_IO_SEEK_CUR : SDL_IO_SEEK_SET;
+        return SDL_SeekIO(static_cast<SDL_IOStream*>(file), offset, whence) >= 0;
+    }
+
+    size_t Tell(Rml::FileHandle file) override
+    {
+        const Sint64 position = SDL_TellIO(static_cast<SDL_IOStream*>(file));
+        return position > 0 ? static_cast<size_t>(position) : 0;
+    }
+};
+
 
 enum MikuPanRmlPadAction
 {
@@ -1341,6 +1495,7 @@ struct MikuPanRmlState
     SDL_Window* window = nullptr;
     std::unique_ptr<MikuPanRmlSystemInterface> system_interface;
     std::unique_ptr<MikuPanRmlRenderInterface> render_interface;
+    std::unique_ptr<MikuPanRmlFileInterface> file_interface;
     Rml::Context* context = nullptr;
     Rml::ElementDocument* story_clear_notice = nullptr;
     bool story_clear_notice_requested = false;
@@ -2207,12 +2362,15 @@ void MikuPan_RmlUiInit(SDL_Window* window)
     g_rml.window = window;
     g_rml.system_interface = std::make_unique<MikuPanRmlSystemInterface>(window);
     g_rml.render_interface = std::make_unique<MikuPanRmlRenderInterface>();
+    g_rml.file_interface = std::make_unique<MikuPanRmlFileInterface>();
     Rml::SetSystemInterface(g_rml.system_interface.get());
     Rml::SetRenderInterface(g_rml.render_interface.get());
+    Rml::SetFileInterface(g_rml.file_interface.get());
 
     if (!Rml::Initialise())
     {
         g_rml.render_interface.reset();
+        g_rml.file_interface.reset();
         g_rml.window = nullptr;
         return;
     }
@@ -2222,6 +2380,7 @@ void MikuPan_RmlUiInit(SDL_Window* window)
         Rml::Shutdown();
         MikuPan_RmlMessageBoxShutdown();
         g_rml.render_interface.reset();
+        g_rml.file_interface.reset();
         g_rml.window = nullptr;
         return;
     }
@@ -2569,6 +2728,7 @@ void MikuPan_RmlUiShutdown(void)
     MikuPan_RmlOptionsPrepareShutdown();
     MikuPan_RmlTitlePrepareShutdown();
     Rml::Shutdown();
+    g_rml.file_interface.reset();
     MikuPan_RmlMessageBoxShutdown();
     MikuPan_RmlSavePointShutdown();
     MikuPan_RmlSaveLoadShutdown();

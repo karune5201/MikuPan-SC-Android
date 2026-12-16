@@ -10,6 +10,8 @@
 #endif
 
 #include <cstring>
+#include <cctype>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -17,6 +19,7 @@
 #include <string>
 #include <system_error>
 #include <exception>
+#include <vector>
 
 #include "inipp.h"
 
@@ -41,7 +44,7 @@ bool PathExistsNoThrow(const std::filesystem::path& path, const char *context)
 }
 
 bool CreateDirectoriesNoThrow(const std::filesystem::path& path,
-                              const char *context)
+                             const char *context)
 {
     std::error_code error;
     std::filesystem::create_directories(path, error);
@@ -56,6 +59,105 @@ bool CreateDirectoriesNoThrow(const std::filesystem::path& path,
 
     return true;
 }
+
+#ifdef __ANDROID__
+bool AndroidGameDataFolderValid(const std::filesystem::path& dir)
+{
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(dir / "IMG_HD.BIN", error))
+    {
+        return false;
+    }
+    error.clear();
+    return std::filesystem::is_regular_file(dir / "IMG_BD.BIN", error);
+}
+
+bool FindAndroidGameDataFolder(const std::filesystem::path& dir,
+                               std::filesystem::path& found,
+                               int depth)
+{
+    if (AndroidGameDataFolderValid(dir))
+    {
+        found = dir;
+        return true;
+    }
+    if (depth <= 0)
+    {
+        return false;
+    }
+
+    std::error_code error;
+    std::filesystem::directory_iterator it(
+        dir, std::filesystem::directory_options::skip_permission_denied, error);
+    const std::filesystem::directory_iterator end;
+    if (error)
+    {
+        return false;
+    }
+
+    std::vector<std::filesystem::path> subdirectories;
+    for (; it != end; it.increment(error))
+    {
+        if (error)
+        {
+            break;
+        }
+        std::error_code entry_error;
+        if (!it->is_directory(entry_error) || entry_error)
+        {
+            continue;
+        }
+        const std::string name = it->path().filename().string();
+        if (!name.empty() && name[0] == '.')
+        {
+            continue;
+        }
+        subdirectories.push_back(it->path());
+    }
+
+    std::sort(subdirectories.begin(), subdirectories.end());
+    for (const std::filesystem::path& subdirectory : subdirectories)
+    {
+        if (FindAndroidGameDataFolder(subdirectory, found, depth - 1))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void LogAndroidGameDataSearch(const std::filesystem::path& dir)
+{
+    std::error_code error;
+    const bool hd =
+        std::filesystem::is_regular_file(dir / "IMG_HD.BIN", error);
+    error.clear();
+    const bool bd =
+        std::filesystem::is_regular_file(dir / "IMG_BD.BIN", error);
+    info_log("PS2 disc images in %s: IMG_HD.BIN=%d IMG_BD.BIN=%d",
+             dir.u8string().c_str(), hd ? 1 : 0, bd ? 1 : 0);
+
+    /* Lower-case or otherwise differently named images cannot be opened by
+     * the game, which asks for IMG_HD.BIN / IMG_BD.BIN by exact name. */
+    error.clear();
+    std::filesystem::directory_iterator it(
+        dir, std::filesystem::directory_options::skip_permission_denied, error);
+    const std::filesystem::directory_iterator end;
+    for (; !error && it != end; it.increment(error))
+    {
+        std::string name = it->path().filename().string();
+        std::string upper = name;
+        std::transform(upper.begin(), upper.end(), upper.begin(),
+                       [](unsigned char c) { return (char)std::toupper(c); });
+        if (upper != name
+            && (upper == "IMG_HD.BIN" || upper == "IMG_BD.BIN"))
+        {
+            info_log("Found %s in %s; rename it to %s for the game to use it",
+                     name.c_str(), dir.u8string().c_str(), upper.c_str());
+        }
+    }
+}
+#endif
 
 std::filesystem::path GetDefaultConfigurationPath()
 {
@@ -785,19 +887,36 @@ extern "C" void MikuPan_LoadConfiguration(const char *filename)
     if (const char *external = SDL_GetAndroidExternalStoragePath())
     {
         info_log("Android external files directory: %s", external);
-        std::error_code error;
         const std::filesystem::path root =
             std::filesystem::u8path(external);
-        if (std::filesystem::is_regular_file(root / "IMG_HD.BIN", error)
-            && std::filesystem::is_regular_file(root / "IMG_BD.BIN", error))
+        std::filesystem::path found;
+        bool ok = FindAndroidGameDataFolder(root, found, 2);
+        if (!ok)
         {
-            std::strncpy(mikupan_configuration.data_folder, external,
+            const std::filesystem::path package_root = root.parent_path();
+            if (!package_root.empty() && package_root != root)
+            {
+                ok = FindAndroidGameDataFolder(package_root, found, 2);
+            }
+        }
+        if (!ok)
+        {
+            LogAndroidGameDataSearch(root);
+        }
+        if (ok)
+        {
+            const std::string folder = found.u8string();
+            std::strncpy(mikupan_configuration.data_folder, folder.c_str(),
                          sizeof(mikupan_configuration.data_folder) - 1);
             mikupan_configuration.data_folder
                 [sizeof(mikupan_configuration.data_folder) - 1] = '\0';
             info_log("Using game data from Android external files directory: %s",
-                     external);
+                     folder.c_str());
         }
+    }
+    else
+    {
+        info_log("Android external files directory is unavailable");
     }
 #endif
 
