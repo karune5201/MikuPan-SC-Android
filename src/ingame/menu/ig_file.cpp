@@ -61,6 +61,10 @@ const DocumentText* XboxDocumentText(int slot)
 std::span<const unsigned char> JapaneseXboxDocumentBank()
 {
     static const auto bank = []() -> std::vector<std::uint8_t> {
+        constexpr std::array<MikuPan::Xbox::ComponentSourceFile, 1> files{{
+            {"Media/msg/ig_msg_j.obj", 103400,
+             "227e66219ba2b0f1e84ed21e5674990738b19af0c27de9fa01678c8826d6b27a"},
+        }};
 #ifdef __ANDROID__
         char root[1024];
         if (!MikuPan_GetActiveDataRootPath(root, sizeof(root)))
@@ -70,11 +74,6 @@ std::span<const unsigned char> JapaneseXboxDocumentBank()
         const char* base = SDL_GetBasePath();
         if (!base)
             return {};
-
-        constexpr std::array<MikuPan::Xbox::ComponentSourceFile, 1> files{{
-            {"Media/msg/ig_msg_j.obj", 103400,
-             "227e66219ba2b0f1e84ed21e5674990738b19af0c27de9fa01678c8826d6b27a"},
-        }};
         const std::filesystem::path binary =
             std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(base))) / "binary";
 #endif
