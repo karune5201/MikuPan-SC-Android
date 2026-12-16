@@ -1641,7 +1641,8 @@ void TitleStartSlctYW(u_char pad_off, u_char alp_max)
             title_wrk.csr = rml_command_selection;
         }
 
-        if (rml_command == MIKUPAN_RML_TITLE_COMMAND_SETTINGS)
+        if (rml_command == MIKUPAN_RML_TITLE_COMMAND_SETTINGS
+            || rml_command == MIKUPAN_RML_TITLE_COMMAND_OPTIONS)
         {
             (void) TitleConfirmSettingsOrExit(1);
             return;
@@ -2182,7 +2183,8 @@ void TitleStartSlctYW(u_char pad_off, u_char alp_max)
         title_wrk.csr = rml_command_selection;
     }
 
-    if (rml_command == MIKUPAN_RML_TITLE_COMMAND_SETTINGS)
+    if (rml_command == MIKUPAN_RML_TITLE_COMMAND_SETTINGS
+        || rml_command == MIKUPAN_RML_TITLE_COMMAND_OPTIONS)
     {
         (void) TitleConfirmSettingsOrExit(rml_title);
         return;
