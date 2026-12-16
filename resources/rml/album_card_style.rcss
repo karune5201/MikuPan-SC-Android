@@ -1,0 +1,109 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0dp;
+    padding: 0dp;
+    background-color: transparent;
+    pointer-events: none;
+}
+
+.hidden {
+    display: none;
+}
+
+#album-card-style-root {
+    position: absolute;
+    left: 18dp;
+    top: 16dp;
+    width: 604dp;
+    height: 416dp;
+    pointer-events: none;
+}
+
+.album-card-frame {
+    position: absolute;
+    background-color: #c5a16b96;
+    pointer-events: none;
+}
+
+.album-card-frame.top,
+.album-card-frame.bottom {
+    left: 0dp;
+    width: 604dp;
+    height: 1dp;
+}
+
+.album-card-frame.top {
+    top: 0dp;
+}
+
+.album-card-frame.bottom {
+    bottom: 0dp;
+}
+
+.album-card-frame.left,
+.album-card-frame.right {
+    top: 0dp;
+    width: 1dp;
+    height: 416dp;
+}
+
+.album-card-frame.left {
+    left: 0dp;
+}
+
+.album-card-frame.right {
+    right: 0dp;
+}
+
+.album-card-title {
+    position: absolute;
+    left: 50%;
+    top: 7dp;
+    width: 132dp;
+    height: 24dp;
+    margin-left: -66dp;
+    color: #f0dfbd;
+    background-color: #17110be8;
+    border: 1dp #8d714d;
+    font-family: MikuPanRml;
+    font-size: 11dp;
+    line-height: 22dp;
+    letter-spacing: 1dp;
+    text-align: center;
+    text-transform: uppercase;
+    font-effect: shadow(0dp 1dp #000000cc);
+    pointer-events: none;
+}
+
+.album-card-rule {
+    position: absolute;
+    left: 18dp;
+    right: 18dp;
+    top: 34dp;
+    height: 1dp;
+    background-color: #c5a16b80;
+    pointer-events: none;
+}
+
+.album-card-controls {
+    position: absolute;
+    left: 50%;
+    bottom: 7dp;
+    width: 168dp;
+    height: 22dp;
+    margin-left: -84dp;
+    color: #c5b595;
+    background-color: #17110be8;
+    border: 1dp #806748;
+    font-family: MikuPanRml;
+    font-size: 9dp;
+    line-height: 20dp;
+    letter-spacing: 0.5dp;
+    text-align: center;
+    pointer-events: none;
+}

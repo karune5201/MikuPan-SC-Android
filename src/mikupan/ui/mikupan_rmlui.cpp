@@ -31,6 +31,8 @@
 #include "mikupan/rendering/mikupan_renderer.h"
 #include "mikupan/rendering/mikupan_renderer_internal.h"
 #include "mikupan/rendering/mikupan_gpu.h"
+#include "main/glob.h"
+#include "outgame/title.h"
 
 #include "SDL3/SDL.h"
 #include "RmlUi/Core.h"
@@ -1534,6 +1536,9 @@ struct MikuPanRmlState
     std::unique_ptr<MikuPanRmlFileInterface> file_interface;
     Rml::Context* context = nullptr;
     Rml::ElementDocument* story_clear_notice = nullptr;
+    Rml::ElementDocument* album_card_document = nullptr;
+    Rml::Element* album_card_root = nullptr;
+    Rml::Element* album_card_controls = nullptr;
     bool story_clear_notice_requested = false;
     bool story_clear_notice_needs_layout = false;
     std::string story_clear_notice_text;
@@ -1541,6 +1546,7 @@ struct MikuPanRmlState
     std::array<MikuPanRmlPadActionState, MIKUPAN_RML_PAD_COUNT> pad_actions;
     bool pointer_input_active = true;
     bool has_wenkai = false;
+    bool album_card_style_requested = false;
     bool initialized = false;
 };
 
@@ -2022,6 +2028,35 @@ bool AxisPositive(SDL_Gamepad* gamepad, SDL_GamepadAxis axis)
     return gamepad != nullptr && SDL_GetGamepadAxis(gamepad, axis) > kDeadZone;
 }
 
+void UpdateAlbumCardStyle(void)
+{
+    if (g_rml.album_card_root == nullptr)
+    {
+        return;
+    }
+
+    const bool was_hidden = g_rml.album_card_root->IsClassSet("hidden");
+    const bool visible = g_rml.album_card_style_requested
+        && sys_wrk.game_mode != GAME_MODE_INGAME
+        && outgame_wrk.mode == OUTGAME_MODE_TITLE
+        && ((title_wrk.mode >= TITLE_ALBM_LOAD_PRE
+             && title_wrk.mode <= TITLE_ALBM_LOAD_MODE)
+            || title_wrk.mode == TITLE_ALBM_LOAD0);
+    g_rml.album_card_root->SetClass("hidden", !visible);
+    if (visible && (was_hidden || !g_rml.album_card_document->IsVisible())
+        && g_rml.album_card_controls != nullptr)
+    {
+        const auto hints = MikuPan_RmlUiNavigationHints();
+        g_rml.album_card_controls->SetInnerRML(
+            std::string(MikuPan_Translate("Confirm")) + " " + hints.confirm + "　"
+            + MikuPan_Translate("Back") + " " + hints.cancel);
+    }
+    if (visible && was_hidden)
+    {
+        g_rml.album_card_document->PullToFront();
+    }
+}
+
 // These are the stock menu SFX IDs from iop/se/iopse.h.
 static constexpr int kRmlSeCursor = 0; // SE_CSR0
 static constexpr int kRmlSeClick = 1;  // SE_CLIC
@@ -2388,6 +2423,11 @@ int MikuPan_RmlUiItemIconsReady(void)
     return MikuPanItemIconAssetsReady() ? 1 : 0;
 }
 
+void MikuPan_RmlUiSetAlbumCardStyle(int visible)
+{
+    g_rml.album_card_style_requested = visible != 0;
+}
+
 void MikuPan_RmlUiInit(SDL_Window* window)
 {
     if (g_rml.initialized)
@@ -2447,6 +2487,26 @@ void MikuPan_RmlUiInit(SDL_Window* window)
     (void) MikuPan_RmlModeSelectInit(g_rml.context);
     (void) MikuPan_RmlTitleInit(g_rml.context);
 
+    char album_style_path[1024];
+    if (MikuPan_ResolveBasePath("resources/rml/album_card_style.rml",
+                                album_style_path,
+                                sizeof(album_style_path)))
+    {
+        g_rml.album_card_document = g_rml.context->LoadDocument(album_style_path);
+        if (g_rml.album_card_document != nullptr)
+        {
+            g_rml.album_card_root =
+                g_rml.album_card_document->GetElementById("album-card-style-root");
+            g_rml.album_card_controls =
+                g_rml.album_card_document->GetElementById("album-card-controls-label");
+            g_rml.album_card_document->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+            if (g_rml.album_card_root != nullptr)
+            {
+                g_rml.album_card_root->SetClass("hidden", true);
+            }
+        }
+    }
+
     g_rml.initialized = true;
 }
 
@@ -2471,6 +2531,7 @@ void MikuPan_RmlUiStartFrame(void)
     MikuPan_RmlSavePointStartFrame();
     MikuPan_RmlModeSelectStartFrame();
     MikuPan_RmlTitleStartFrame();
+    UpdateAlbumCardStyle();
     UpdateGamepadNavigation();
     g_rml.context->Update();
 }

@@ -44,7 +44,7 @@ static SPRT_DAT japanese_comment_sprites[] = {
     {0x2004e426214126a1, 65, 23, 78, 20, 308, 449, 143360, 128},
 };
 
-static constexpr char japanese_comment_requirements[][8][2] = {
+static constexpr signed char japanese_comment_requirements[][8][2] = {
     {{0, 37}, {-1, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}},
     {{0, 37}, {0, 45}, {0, 31}, {-1, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}},
     {{0, 35}, {-1, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}},

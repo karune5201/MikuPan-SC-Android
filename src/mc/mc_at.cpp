@@ -8,6 +8,7 @@
 #include "mikupan/io/mikupan_file.h"
 #include "mikupan/rendering/mikupan_font_textures.h"
 #include "mikupan/rendering/mikupan_renderer.h"
+#include "mikupan/ui/mikupan_rmlui.h"
 #include "ingame/menu/ig_file.h"
 #include "ingame/menu/sp_menu.h"
 #include "ingame/menu/item.h"
@@ -78,6 +79,10 @@ static AlbumCardInput GetAlbumCardInput()
 
 static void DrawAlbumCardFooter()
 {
+    MikuPan_RmlUiSetAlbumCardStyle(
+        MikuPan_IsJapaneseGameData()
+        && mc_ctrl.mode != MC_MODE_GAMESAVE
+        && sys_wrk.game_mode != GAME_MODE_INGAME);
     if (!MikuPan_IsJapaneseGameData())
         return;
     const auto input = GetAlbumCardInput();

@@ -101,6 +101,7 @@ body.font-wenkai .save-point-option,
 body.font-wenkai .save-point-confirm-button,
 body.font-wenkai .title-bottom-text,
 body.font-wenkai .title-menu-button,
+body.font-wenkai .title-menu-label,
 body.font-wenkai #title-exit-message,
 body.font-wenkai #title-exit-buttons .title-exit-button,
 body.font-wenkai #title-copyright

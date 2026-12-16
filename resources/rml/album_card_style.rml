@@ -1,0 +1,18 @@
+<rml>
+<head>
+    <title>Album</title>
+    <link type="text/rcss" href="resources/rml/album_card_style.rcss"/>
+    <link type="text/rcss" href="resources/rml/port_font.rcss"/>
+</head>
+<body>
+    <div id="album-card-style-root" class="hidden">
+        <div class="album-card-frame top"></div>
+        <div class="album-card-frame bottom"></div>
+        <div class="album-card-frame left"></div>
+        <div class="album-card-frame right"></div>
+        <div class="album-card-title"><span>相册</span></div>
+        <div class="album-card-rule"></div>
+        <div class="album-card-controls"><span id="album-card-controls-label">选择　确认　返回</span></div>
+    </div>
+</body>
+</rml>

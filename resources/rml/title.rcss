@@ -264,6 +264,11 @@ body {
     display: block;
     width: 192dp;
     height: 20dp;
+    font-family: MikuPanRml;
+    font-size: 10.5dp;
+    font-style: normal;
+    font-weight: normal;
+    letter-spacing: 0.8dp;
     line-height: 20dp;
     text-align: center;
     pointer-events: none;

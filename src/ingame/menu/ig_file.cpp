@@ -2985,14 +2985,9 @@ void RelDspPrt(RELATION_PRT *r_prt)
         const float top = rect[1] + rel_csr.offy - 224;
         const float right = rect[2] - 320;
         const float bottom = rect[3] + rel_csr.offy - 224;
-        if (!has_people)
-        {
-            SetSquareS(0x25000, left, top, right, bottom, 0, 0, 0, 0x7f);
-            continue;
-        }
-
         // The GS masked out a four-pixel inset with a higher Z value. PC solid
-        // rectangles bypass depth testing, so draw only the exposed edges.
+        // rectangles bypass depth testing, so draw only the exposed edges,
+        // including groups whose people have not been discovered yet.
         constexpr float edge = 4.0f;
         SetSquareS(0x25000, left, top, right, top + edge, 0, 0, 0, 0x7f);
         SetSquareS(0x25000, left, bottom - edge, right, bottom, 0, 0, 0, 0x7f);
