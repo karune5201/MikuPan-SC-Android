@@ -26,6 +26,10 @@ void MikuPan_AndroidPadResetLayout(void);
  * ignored for the on-screen controls and never reach the game. */
 int MikuPan_AndroidPadGetDisableLeftHalf(void);
 void MikuPan_AndroidPadSetDisableLeftHalf(int enabled);
+/* Camera look (right-half swipe / aim stick) sensitivity multiplier. */
+float MikuPan_AndroidPadGetAimSensitivity(void);
+void MikuPan_AndroidPadSetAimSensitivity(float sensitivity);
+void MikuPan_AndroidPadSaveSettings(void);
 
 #ifdef __cplusplus
 }

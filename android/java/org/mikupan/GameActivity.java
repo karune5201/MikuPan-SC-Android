@@ -7,7 +7,9 @@ import org.libsdl.app.SDLActivity;
 
 public final class GameActivity extends SDLActivity {
     private static final int PICK_FOLDER = 41;
+    private static final int EXPORT_LOG = 42;
     private boolean folderPickerOpen;
+    private String pendingLogText;
     private static native void nativeFolderSelected(String uri);
 
     public void openDataFolder() {
@@ -34,7 +36,47 @@ public final class GameActivity extends SDLActivity {
         });
     }
 
+    public void exportLog(final String text, final String fileName) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("text/plain");
+                    intent.putExtra(Intent.EXTRA_TITLE, fileName);
+                    pendingLogText = text;
+                    startActivityForResult(intent, EXPORT_LOG);
+                } catch (Exception error) {
+                    pendingLogText = null;
+                    CrashLog.write("Log export failed " + error);
+                    android.widget.Toast.makeText(GameActivity.this, error.toString(),
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (request == EXPORT_LOG) {
+            if (result == RESULT_OK && data != null && data.getData() != null
+                    && pendingLogText != null) {
+                try (java.io.OutputStream out =
+                         getContentResolver().openOutputStream(data.getData())) {
+                    if (out != null) {
+                        out.write(pendingLogText.getBytes("UTF-8"));
+                        out.flush();
+                        android.widget.Toast.makeText(this, "日志已导出",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                } catch (Exception error) {
+                    CrashLog.write("Log export write failed " + error);
+                    android.widget.Toast.makeText(this, error.toString(),
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
+            }
+            pendingLogText = null;
+            return;
+        }
         if (request != PICK_FOLDER) {
             super.onActivityResult(request, result, data);
             return;

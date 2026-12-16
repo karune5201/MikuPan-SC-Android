@@ -1472,6 +1472,21 @@ void MikuPan_UiSettingsRender(void)
 
 #ifdef __ANDROID__
         igSeparator();
+        {
+            float sensitivity = MikuPan_AndroidPadGetAimSensitivity();
+            igSeparatorText(MikuPan_Translate("Touch Camera"));
+            if (igSliderFloat(MikuPan_Translate("Camera Look Sensitivity"), &sensitivity,
+                              0.25f, 4.0f, "%.2f", 0))
+            {
+                MikuPan_AndroidPadSetAimSensitivity(sensitivity);
+            }
+            if (igIsItemDeactivatedAfterEdit())
+            {
+                MikuPan_AndroidPadSaveSettings();
+            }
+            igTextDisabled("%s", MikuPan_Translate("Adjusts right-half swipe and aim stick speed."));
+        }
+        igSeparator();
         if (igMenuItem_Bool(MikuPan_Translate("Touch Layout..."), NULL, false,
                             true))
         {

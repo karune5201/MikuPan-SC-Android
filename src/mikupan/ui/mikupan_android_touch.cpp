@@ -87,6 +87,7 @@ struct TouchItem
     float w2, h2;           /* expanded touch area */
     unsigned page_mask;     /* bit per TouchPage */
     float font_size;        /* 0: no label */
+    bool hidden;            /* deleted in the layout editor (restorable) */
 };
 
 /* Pages: 0 通用 1 探索 2 第一人称 3 射影机 4 影片 5 暂停 */
@@ -108,7 +109,7 @@ const TouchItem kDefaultItems[] = {
     /* 14 */ {"拉近",     B_NEAR,      2254,  216, 168,  84, 168, 124,  8, 32},
     /* 15 */ {"拉远",     B_FAR,       2082,  216, 168,  84, 168, 124,  8, 32},
     /* 16 */ {"收机",     B_LOWER,     2284,  592, 118, 118, 132, 132,  8, 54},
-    /* 17 */ {"",         B_AIM,       1280,    0,1280,1440,1280,1440, 12,  0},
+    /* 17 */ {"",         B_AIM,       1280,    0,1280,1440,1280,1440, 14,  0},
     /* 18 */ {"确定",     B_CONFIRM,   2160,  824, 194, 194, 200, 200, 33, 58},
     /* 19 */ {"返回",     B_BACK,      2200,  530, 164, 164, 172, 172,  1, 50},
     /* 20 */ {"开始",     B_START,     2048,   66, 168,  84, 172, 124,  1, 32},
@@ -123,6 +124,7 @@ constexpr int kItemCount = static_cast<int>(sizeof(kDefaultItems) / sizeof(kDefa
 TouchItem g_items[kItemCount];
 bool g_layout_ready = false;
 bool g_disable_left_half = false;
+float g_aim_sensitivity = 1.0f;
 
 std::string LayoutPath()
 {
@@ -162,11 +164,13 @@ void SaveLayout()
     std::fprintf(fp, "MikuPanTouchLayout 1\n");
     std::fprintf(fp, "option disable_left_half %d\n",
                  g_disable_left_half ? 1 : 0);
+    std::fprintf(fp, "option aim_sensitivity %.3f\n", g_aim_sensitivity);
     for (int i = 0; i < kItemCount; ++i)
     {
         const TouchItem &it = g_items[i];
-        std::fprintf(fp, "%d %.2f %.2f %.2f %.2f %.2f %.2f %.2f\n",
-                     i, it.x, it.y, it.w, it.h, it.w2, it.h2, it.font_size);
+        std::fprintf(fp, "%d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %d\n",
+                     i, it.x, it.y, it.w, it.h, it.w2, it.h2, it.font_size,
+                     it.hidden ? 1 : 0);
     }
     std::fclose(fp);
 }
@@ -175,6 +179,7 @@ void LoadLayout()
 {
     ResetLayoutToDefault();
     g_disable_left_half = false;
+    g_aim_sensitivity = 1.0f;
     FILE *fp = std::fopen(LayoutPath().c_str(), "r");
     if (fp == nullptr) return;
     char header[256] = {};
@@ -194,8 +199,19 @@ void LoadLayout()
             g_disable_left_half = option_value != 0;
             continue;
         }
-        if (std::sscanf(header, "%d %f %f %f %f %f %f %f",
-                        &idx, &x, &y, &w, &h, &w2, &h2, &font) != 8)
+        float option_float = 0.0f;
+        if (std::sscanf(header, "option aim_sensitivity %f",
+                        &option_float) == 1)
+        {
+            if (option_float >= 0.1f && option_float <= 5.0f)
+                g_aim_sensitivity = option_float;
+            continue;
+        }
+        int hidden = 0;
+        const int fields = std::sscanf(header, "%d %f %f %f %f %f %f %f %d",
+                                       &idx, &x, &y, &w, &h, &w2, &h2, &font,
+                                       &hidden);
+        if (fields != 8 && fields != 9)
         {
             continue;
         }
@@ -216,6 +232,7 @@ void LoadLayout()
         it.w2 = w2;
         it.h2 = h2;
         if (font >= 0.0f && font <= 200.0f) it.font_size = font;
+        it.hidden = fields == 9 && hidden != 0;
     }
     std::fclose(fp);
 }
@@ -340,6 +357,7 @@ bool GamepadConnected()
 
 bool ItemShown(int index, int page)
 {
+    if (g_items[index].hidden && !g_edit_mode) return false;
     if ((g_items[index].page_mask & (1u << page)) == 0) return false;
     /* While a gamepad is connected / in use, the on-screen settings button
      * is hidden; the gamepad's Home (Guide) button opens the menu instead.
@@ -675,6 +693,18 @@ void ApplyFingers(const ScreenInfo &sc)
                 float vx = f.x - f.start_x;
                 float vy = f.y - f.start_y;
                 NormalizeStick(vx, vy, radius);
+                if (it.behavior == B_AIM)
+                {
+                    const float k = std::max(0.1f, g_aim_sensitivity);
+                    vx *= k;
+                    vy *= k;
+                    const float len = std::sqrt(vx * vx + vy * vy);
+                    if (len > 1.0f)
+                    {
+                        vx /= len;
+                        vy /= len;
+                    }
+                }
                 int x_axis, y_axis;
                 if (it.behavior == B_MOVE)
                 {
@@ -978,6 +1008,15 @@ void DrawItem(ImDrawList *dl, int index, const ScreenInfo &sc, float th)
             DrawCenteredText(dl, cx, cy, std::max(24.0f, std::min(hw, hh) * 0.28f),
                 kText, EditDisplayName(it));
         }
+        if (it.hidden)
+        {
+            const float rad = IsCircle(it) ? std::min(hw, hh)
+                                           : std::min(hh, hw) * 0.55f;
+            ImDrawList_AddRectFilled(dl, ImVec2{cx - hw, cy - hh},
+                ImVec2{cx + hw, cy + hh}, IM_COL32(0, 0, 0, 150), rad, 0);
+            DrawCenteredText(dl, cx, cy, std::max(22.0f, std::min(hw, hh) * 0.4f),
+                kTextOn, MikuPan_Translate("Deleted"));
+        }
     }
 }
 
@@ -1058,6 +1097,22 @@ void DrawEditPanel(const ScreenInfo &sc)
         ResetLayoutToDefault();
     }
 
+    igSeparator();
+    if (g_edit_selected >= 0 && g_edit_selected < kItemCount)
+    {
+        const bool deleted = g_items[g_edit_selected].hidden;
+        const char *label = deleted ? MikuPan_Translate("Restore Selected Control")
+                                    : MikuPan_Translate("Delete Selected Control");
+        if (igButton(label, ImVec2{0.0f, 0.0f}))
+        {
+            g_items[g_edit_selected].hidden = !deleted;
+        }
+        igSameLine(0.0f, 8.0f * ui);
+    }
+    if (igButton(MikuPan_Translate("Restore All Deleted"), ImVec2{0.0f, 0.0f}))
+    {
+        for (int i = 0; i < kItemCount; ++i) g_items[i].hidden = false;
+    }
     igSeparator();
     {
         bool disable_left = g_disable_left_half;
@@ -1240,6 +1295,25 @@ void MikuPan_AndroidPadSetDisableLeftHalf(int enabled)
 {
     EnsureLayout();
     g_disable_left_half = enabled != 0;
+    SaveLayout();
+}
+
+float MikuPan_AndroidPadGetAimSensitivity(void)
+{
+    EnsureLayout();
+    return g_aim_sensitivity;
+}
+
+void MikuPan_AndroidPadSetAimSensitivity(float sensitivity)
+{
+    EnsureLayout();
+    if (std::isnan(sensitivity)) sensitivity = 1.0f;
+    g_aim_sensitivity = std::clamp(sensitivity, 0.1f, 5.0f);
+}
+
+void MikuPan_AndroidPadSaveSettings(void)
+{
+    EnsureLayout();
     SaveLayout();
 }
 

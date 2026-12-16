@@ -3678,3 +3678,27 @@ msgstr "复制日志"
 
 msgid "Auto-scroll"
 msgstr "自动滚动"
+
+msgid "Export Log"
+msgstr "导出日志"
+
+msgid "Camera Look Sensitivity"
+msgstr "视角灵敏度"
+
+msgid "Touch Camera"
+msgstr "触摸视角"
+
+msgid "Delete Selected Control"
+msgstr "删除选中按键"
+
+msgid "Restore Selected Control"
+msgstr "恢复选中按键"
+
+msgid "Restore All Deleted"
+msgstr "恢复全部已删除"
+
+msgid "Deleted"
+msgstr "已删除"
+
+msgid "Adjusts right-half swipe and aim stick speed."
+msgstr "调节右半屏滑动与视角摇杆的转动速度。"

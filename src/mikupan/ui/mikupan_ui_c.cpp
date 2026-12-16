@@ -23,10 +23,13 @@
 #include <stdio.h>
 #include <string.h>
 #include <string>
+#include <fstream>
 #ifdef __ANDROID__
 #include <algorithm>
 #include <SDL3/SDL_cpuinfo.h>
 #include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_system.h>
+#include <jni.h>
 #endif
 
 // -- Backend wrappers (defined in mikupan_ui.cpp) ----------------------------
@@ -159,6 +162,54 @@ static void MikuPan_CopyLogToClipboard(void)
     }
 }
 
+static void MikuPan_ExportLogToFile(void)
+{
+    const int count = MikuPan_LogHistoryCount();
+    std::string all;
+    char line[1200];
+    for (int i = 0; i < count; ++i)
+    {
+        if (MikuPan_LogHistoryLine(i, line, sizeof(line)) > 0)
+        {
+            all += line;
+            all += '\n';
+        }
+    }
+    if (all.empty()) return;
+#ifdef __ANDROID__
+    JNIEnv *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) return;
+    jclass type = env->GetObjectClass(activity);
+    if (!type) return;
+    jmethodID method = env->GetMethodID(type, "exportLog",
+                                        "(Ljava/lang/String;Ljava/lang/String;)V");
+    if (method)
+    {
+        jstring text = env->NewStringUTF(all.c_str());
+        jstring name = env->NewStringUTF("mikupan-log.txt");
+        if (text && name)
+        {
+            env->CallVoidMethod(activity, method, text, name);
+        }
+        if (text) env->DeleteLocalRef(text);
+        if (name) env->DeleteLocalRef(name);
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(type);
+    env->DeleteLocalRef(activity);
+#else
+    char *pref = SDL_GetPrefPath("MikuPan", "MikuPan");
+    if (pref)
+    {
+        std::string path = std::string(pref) + "mikupan-log.txt";
+        std::ofstream out(path.c_str(), std::ios::binary);
+        if (out) out << all;
+        SDL_free(pref);
+    }
+#endif
+}
+
 void MikuPan_UiLogWindowRender(void)
 {
     if (!show_log_window) return;
@@ -184,6 +235,11 @@ void MikuPan_UiLogWindowRender(void)
     if (igButton(MikuPan_Translate("Clear Log"), ImVec2{0.0f, 0.0f}))
     {
         MikuPan_LogHistoryClear();
+    }
+    igSameLine(0.0f, 8.0f * scale);
+    if (igButton(MikuPan_Translate("Export Log"), ImVec2{0.0f, 0.0f}))
+    {
+        MikuPan_ExportLogToFile();
     }
     igSameLine(0.0f, 8.0f * scale);
     igCheckbox(MikuPan_Translate("Auto-scroll"), &log_auto_scroll);
