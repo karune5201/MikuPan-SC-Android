@@ -776,6 +776,29 @@ extern "C" void MikuPan_LoadConfiguration(const char *filename)
             [sizeof(mikupan_configuration.data_folder) - 1] = '\0';
         info_log("Using game data bundled in APK assets: %s", assets_folder);
     }
+
+    /* A real filesystem path under Android/data/<package>/files is the most
+     * reliable location: the game reads it directly, the Xbox importer and
+     * runtime caches can use std::filesystem, and the player can copy files
+     * there from a file manager or over USB. When it holds both disc images
+     * it takes priority over a SAF content:// folder and bundled assets. */
+    if (const char *external = SDL_GetAndroidExternalStoragePath())
+    {
+        info_log("Android external files directory: %s", external);
+        std::error_code error;
+        const std::filesystem::path root =
+            std::filesystem::u8path(external);
+        if (std::filesystem::is_regular_file(root / "IMG_HD.BIN", error)
+            && std::filesystem::is_regular_file(root / "IMG_BD.BIN", error))
+        {
+            std::strncpy(mikupan_configuration.data_folder, external,
+                         sizeof(mikupan_configuration.data_folder) - 1);
+            mikupan_configuration.data_folder
+                [sizeof(mikupan_configuration.data_folder) - 1] = '\0';
+            info_log("Using game data from Android external files directory: %s",
+                     external);
+        }
+    }
 #endif
 
     MikuPan_ConfigurationValidate();

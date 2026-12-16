@@ -5,7 +5,7 @@
 #include "graphics/graph2d/effect_sub.h"
 #include "graphics/graph2d/message.h"
 #include "mikupan/xbox/mikupan_xbox_documents.h"
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 #include "mikupan/xbox/mikupan_xbox_component_import.h"
 #endif
 #include "graphics/graph2d/tim2.h"
@@ -57,10 +57,16 @@ const DocumentText* XboxDocumentText(int slot)
     return nullptr;
 }
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 std::span<const unsigned char> JapaneseXboxDocumentBank()
 {
     static const auto bank = []() -> std::vector<std::uint8_t> {
+#ifdef __ANDROID__
+        char root[1024];
+        if (!MikuPan_GetActiveDataRootPath(root, sizeof(root)))
+            return {};
+        const std::filesystem::path binary = std::filesystem::u8path(root);
+#else
         const char* base = SDL_GetBasePath();
         if (!base)
             return {};
@@ -71,6 +77,7 @@ std::span<const unsigned char> JapaneseXboxDocumentBank()
         }};
         const std::filesystem::path binary =
             std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(base))) / "binary";
+#endif
         const auto cache = binary / ".mikupan-xbox" / "document-source-v1";
         const auto imported = MikuPan::Xbox::PrepareVerifiedComponentFiles(
             binary, cache, files, 1851392,
@@ -113,7 +120,7 @@ bool MikuPan::Xbox::XboxDocumentTextAvailable()
 {
     if (MikuPanFonts::UsesChineseGlyphGrid())
         return true;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
     return !JapaneseXboxDocumentBank().empty();
 #else
     return false;
@@ -134,7 +141,7 @@ const unsigned char* MikuPan::Xbox::XboxDocumentMessage(int category, int slot)
             : category == 14 ? document->description : document->body;
         return reinterpret_cast<const unsigned char*>(text);
     }
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
     return JapaneseXboxDocumentMessage(category, slot);
 #else
     return nullptr;

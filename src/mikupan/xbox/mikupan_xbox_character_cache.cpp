@@ -3,6 +3,7 @@
 #include "mikupan_xbox_character_texture_build.h"
 
 #include "mikupan/io/mikupan_file.h"
+#include "mikupan/io/mikupan_file_c.h"
 #include "mikupan/rendering/mikupan_font_identity.h"
 
 #include <SDL3/SDL_filesystem.h>
@@ -48,13 +49,26 @@ std::uint64_t Le64(const std::uint8_t* p)
 Cache LoadCache(const std::filesystem::path& relative, std::size_t pack_size,
                 std::size_t entry_count, std::string_view digest)
 {
-    const char* base = SDL_GetBasePath();
-    if (!base || !MikuPan_IsJapaneseGameData())
+    if (!MikuPan_IsJapaneseGameData())
         return {};
 
-    const auto path = std::filesystem::path(
-        std::u8string(reinterpret_cast<const char8_t*>(base))) /
-        "binary" / relative;
+    std::filesystem::path binary;
+#ifdef __ANDROID__
+    /* Android has no executable base directory. The active data root is a
+     * real path when the game data lives under Android/data/<package>/files,
+     * which is where the Xbox importer writes its runtime caches. */
+    char root[1024];
+    if (!MikuPan_GetActiveDataRootPath(root, sizeof(root)))
+        return {};
+    binary = std::filesystem::u8path(root);
+#else
+    const char* base = SDL_GetBasePath();
+    if (!base)
+        return {};
+    binary = std::filesystem::path(
+        std::u8string(reinterpret_cast<const char8_t*>(base))) / "binary";
+#endif
+    const auto path = binary / relative;
     std::error_code error;
     if (std::filesystem::file_size(path, error) != pack_size || error)
         return {};

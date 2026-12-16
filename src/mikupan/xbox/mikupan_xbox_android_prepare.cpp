@@ -4,6 +4,9 @@
 #include "mikupan/debug/mikupan_logging.h"
 #include "mikupan_xbox_armored_action.h"
 #include "mikupan_xbox_armored_assets.h"
+#include "mikupan_xbox_character_runtime_models.h"
+#include "mikupan_xbox_character_scene_source.h"
+#include "mikupan_xbox_character_texture_build.h"
 #include "mikupan_xbox_component_import.h"
 #include "mikupan_xbox_ending.h"
 #include "mikupan_xbox_gallery_assets.h"
@@ -56,6 +59,42 @@ extern "C" void MikuPanXbox_PrepareAndroidExtras(void)
     if (gallery == GalleryImportResult::Imported)
     {
         info_log("Xbox: gallery assets imported");
+    }
+
+    /* Character models and their textures mirror the Windows startup
+     * pipeline; every step is optional and leaves the PS2 game untouched. */
+    const auto character_sources = PrepareCharacterModelSources(
+        binary, binary / ".mikupan-xbox" / "character-model-source-v1");
+    std::string texture_error;
+    const auto texture_result =
+        PrepareCharacterTextureRuntimeCache(binary, nullptr, &texture_error);
+    if ((character_sources == ComponentImportResult::Imported ||
+         character_sources == ComponentImportResult::Cached) &&
+        (texture_result == CharacterTextureBuildResult::Built ||
+         texture_result == CharacterTextureBuildResult::Cached))
+    {
+        std::string model_error;
+        if (PrepareRuntimeCharacterModels(binary, model_error))
+        {
+            std::string scene_error;
+            const auto scenes = PrepareMikuSceneMimeSources(binary, &scene_error);
+            if (MikuSceneMimeSourcesPrepared())
+            {
+                info_log("Xbox: prepared %zu character scene groups",
+                         PreparedMikuSceneMimeGroupCount());
+            }
+            else if (scenes == ComponentImportResult::InvalidSource ||
+                     scenes == ComponentImportResult::WriteFailed)
+            {
+                info_log("Xbox: character scene data unavailable: %s",
+                         scene_error.c_str());
+            }
+        }
+        else
+        {
+            info_log("Xbox: character model conversion failed: %s",
+                     model_error.c_str());
+        }
     }
 
     MikuPanXbox::PrepareXboxMapItems(binary);
