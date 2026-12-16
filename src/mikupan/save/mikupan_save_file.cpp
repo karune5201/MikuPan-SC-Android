@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <chrono>
+#include <cerrno>
 #include <fstream>
 #include <functional>
 #include <memory>
@@ -14,6 +15,7 @@
 #else
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -82,10 +84,22 @@ bool PublishSave(const fs::path& path, std::span<const char> bytes, const FileVe
         if (MoveFileExW(temp.c_str(), path.c_str(), flags)) return true;
 #else
         if (selected && std::rename(temp.c_str(), path.c_str()) == 0) return true;
-        if (!selected && link(temp.c_str(), path.c_str()) == 0)
+        if (!selected)
         {
-            fs::remove(temp, ec);
-            return true;
+            if (link(temp.c_str(), path.c_str()) == 0)
+            {
+                fs::remove(temp, ec);
+                return true;
+            }
+            /* Android forbids hard links on application data: fall back to
+             * rename once the destination is known to be absent. The lock
+             * file above still serialises concurrent publishes. */
+            struct stat existing {};
+            if (errno != EEXIST && lstat(path.c_str(), &existing) != 0
+                && errno == ENOENT && std::rename(temp.c_str(), path.c_str()) == 0)
+            {
+                return true;
+            }
         }
 #endif
     }

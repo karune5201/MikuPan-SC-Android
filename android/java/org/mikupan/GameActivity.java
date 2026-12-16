@@ -12,6 +12,21 @@ public final class GameActivity extends SDLActivity {
     private String pendingLogText;
     private static native void nativeFolderSelected(String uri);
 
+    /** App-specific external media directory: /storage/emulated/0/Android/media/<package> */
+    public String getMediaStoragePath() {
+        java.io.File[] dirs = getExternalMediaDirs();
+        if (dirs == null) return null;
+        for (java.io.File dir : dirs) {
+            if (dir == null) continue;
+            try {
+                if (!dir.exists()) dir.mkdirs();
+            } catch (Throwable ignored) {
+            }
+            return dir.getAbsolutePath();
+        }
+        return null;
+    }
+
     public void openDataFolder() {
         runOnUiThread(new Runnable() {
             @Override public void run() {

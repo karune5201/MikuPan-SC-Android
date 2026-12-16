@@ -297,6 +297,7 @@ typedef struct {
     double start_time;
     unsigned long long tick;
     unsigned long long skip_start_tick;
+    double skip_press_time;
 } MoviePlaybackState;
 
 static MoviePlaybackState g_movie_playback = {0};
@@ -537,6 +538,7 @@ static int beginMovPlayback(char *name, const char *local_path)
     g_movie_playback.frame_duration = 1.0 / fps;
     g_movie_playback.start_time = now_sec();
     g_movie_playback.tick = 0;
+    g_movie_playback.skip_press_time = 0.0;
 
     return 1;
 }
@@ -723,28 +725,30 @@ static int stepMovPlayback(void)
 
     if (movie_wrk.play_event_sta != 7)
     {
-        /* Skip only after holding START for about a second of movie time.
-         * A single stray press (a finger landing while the screen is still
-         * changing) must not drop an opening movie right after it starts. */
+        /* Long-press START to skip: the press has to be held for 0.6 s of
+         * real time and the movie has to have played for at least 0.5 s,
+         * so a stray touch while the screen is still changing cannot drop
+         * a scene, and a quick tap does not skip either. */
+        const double now = now_sec();
         if (START_PRESSED() != 0)
         {
-            if (g_movie_playback.skip_start_tick == 0)
+            if (g_movie_playback.skip_press_time <= 0.0)
             {
-                g_movie_playback.skip_start_tick = g_movie_playback.tick + 1;
+                g_movie_playback.skip_press_time = now;
             }
-            if (g_movie_playback.tick >= 31
-                && g_movie_playback.tick >= g_movie_playback.skip_start_tick + 30)
+            if (now - g_movie_playback.skip_press_time >= 0.6
+                && now - g_movie_playback.start_time >= 0.5)
             {
-                info_log("Movie skipped by held START: event=%d frame=%d tick=%llu",
+                info_log("Movie skipped by held START: event=%d frame=%d held=%.2fs",
                          (int)movie_wrk.play_event_no,
                          g_vd.current_frame,
-                         (unsigned long long)g_movie_playback.tick);
+                         now - g_movie_playback.skip_press_time);
                 return 0;
             }
         }
         else
         {
-            g_movie_playback.skip_start_tick = 0;
+            g_movie_playback.skip_press_time = 0.0;
         }
     }
 

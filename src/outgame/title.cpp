@@ -116,8 +116,6 @@ static int TitleRmlMenuCommandSelection(int command)
         return 3;
     case MIKUPAN_RML_TITLE_COMMAND_EXIT_GAME:
         return 4;
-    case MIKUPAN_RML_TITLE_COMMAND_OPTIONS:
-        return 5;
     default:
         return -1;
     }
@@ -215,13 +213,6 @@ static int TitleConfirmSettingsOrExit(int rml_title)
     {
         exit_prompt_open = 1;
         exit_prompt_sel = 1;
-        SeStartFix(SE_CLIC, 0, 0x1000, 0x1000, 0);
-        return 1;
-    }
-
-    if (title_wrk.csr == 5)
-    {
-        TitleOpenSettingsMode();
         SeStartFix(SE_CLIC, 0, 0x1000, 0x1000, 0);
         return 1;
     }
@@ -1590,7 +1581,7 @@ void TitleStartSlctYW(u_char pad_off, u_char alp_max)
 
     if (TitleRmlScreenActive() != 0)
     {
-        int rml_menu_count = 6;
+        int rml_menu_count = 5;
         int rml_selection;
         int rml_command;
         int rml_command_selection;
@@ -1641,8 +1632,7 @@ void TitleStartSlctYW(u_char pad_off, u_char alp_max)
             title_wrk.csr = rml_command_selection;
         }
 
-        if (rml_command == MIKUPAN_RML_TITLE_COMMAND_SETTINGS
-            || rml_command == MIKUPAN_RML_TITLE_COMMAND_OPTIONS)
+        if (rml_command == MIKUPAN_RML_TITLE_COMMAND_SETTINGS)
         {
             (void) TitleConfirmSettingsOrExit(1);
             return;
@@ -2025,7 +2015,7 @@ void TitleStartSlctYW(u_char pad_off, u_char alp_max)
     int up_pressed;
 
     rml_title = TitleRmlScreenActive();
-    rml_menu_count = rml_title != 0 ? 6 : 3;
+    rml_menu_count = rml_title != 0 ? 5 : 3;
 
     if (title_wrk.csr >= rml_menu_count)
     {
@@ -2183,8 +2173,7 @@ void TitleStartSlctYW(u_char pad_off, u_char alp_max)
         title_wrk.csr = rml_command_selection;
     }
 
-    if (rml_command == MIKUPAN_RML_TITLE_COMMAND_SETTINGS
-        || rml_command == MIKUPAN_RML_TITLE_COMMAND_OPTIONS)
+    if (rml_command == MIKUPAN_RML_TITLE_COMMAND_SETTINGS)
     {
         (void) TitleConfirmSettingsOrExit(rml_title);
         return;

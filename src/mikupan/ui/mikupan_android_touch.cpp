@@ -14,6 +14,8 @@
 #include "enums.h"
 #include "main/glob.h"
 #include "graphics/mov/movie.h"
+#include "outgame/title.h"
+#include "ingame/menu/item.h"
 #include "mikupan/io/mikupan_controller.h"
 #include "mikupan/mikupan_i18n.h"
 #include "mikupan/ui/mikupan_rml_options.h"
@@ -95,7 +97,7 @@ const TouchItem kDefaultItems[] = {
     /*  0 */ {"",         B_MOVE,       240,  824, 264, 264, 276, 276, 14,  0},
     /*  1 */ {"",         B_DPAD,       240,  824, 320, 320, 336, 336, 33,  0},
     /*  2 */ {"奔跑",     B_RUN,        284,  526, 152, 152, 160, 160,  6, 48},
-    /*  3 */ {"180°",     B_TURN,       128,  296, 112, 112, 132, 132, 14, 52},
+    /*  3 */ {"180°",     B_TURN,       128,  296, 112, 112, 132, 132,  8, 52},
     /*  4 */ {"调查",     B_INSPECT,   2160,  824, 194, 194, 200, 200,  6, 58},
     /*  5 */ {"举机",     B_RAISE,     2200,  530, 164, 164, 172, 172,  6, 50},
     /*  6 */ {"地图",     B_MAP,       2048,  228, 168,  84, 172, 124,  6, 32},
@@ -426,6 +428,27 @@ bool AnyOverlayOpen()
         || MikuPan_RmlSavePointInputEnabled() != 0;
 }
 
+/* Title album (写真館) and in-game album. Both draw their own on-screen
+ * pagination/back/confirm buttons and handle taps through the game's
+ * legacy mouse, so the gameplay touch overlay has to stay out of the way:
+ * otherwise its own buttons sit on top of the album controls and swallow
+ * the taps. */
+bool IsAlbumScreen()
+{
+    if (sys_wrk.game_mode == GAME_MODE_INGAME)
+    {
+        return ingame_wrk.mode == INGAME_MODE_MENU
+            && ig_menu_wrk.mode == IGMENU_MODE_ALBM;
+    }
+    if (outgame_wrk.mode != OUTGAME_MODE_TITLE)
+    {
+        return false;
+    }
+    const int mode = title_wrk.mode;
+    return (mode >= TITLE_ALBM_LOAD_PRE && mode <= TITLE_ALBM_LOAD_MODE)
+        || mode == TITLE_ALBM_LOAD0;
+}
+
 int CurrentPage()
 {
     if (MikuPan_IsMoviePlaying())
@@ -455,7 +478,7 @@ int CurrentPage()
 bool ControlsShown()
 {
     if (g_edit_mode) return true;
-    return !g_pad_used && !AnyOverlayOpen();
+    return !g_pad_used && !AnyOverlayOpen() && !IsAlbumScreen();
 }
 
 /* ------------------------------------------------------------------ */

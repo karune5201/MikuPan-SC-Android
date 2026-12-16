@@ -6,6 +6,7 @@
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
 #ifdef __ANDROID__
+#include <jni.h>
 #include <SDL3/SDL_system.h>
 #endif
 
@@ -156,6 +157,51 @@ void LogAndroidGameDataSearch(const std::filesystem::path& dir)
                      name.c_str(), dir.string().c_str(), upper.c_str());
         }
     }
+}
+
+std::string AndroidExternalMediaDirectory()
+{
+    JNIEnv *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (env == nullptr || activity == nullptr)
+    {
+        return {};
+    }
+
+    std::string result;
+    jclass type = env->GetObjectClass(activity);
+    if (type != nullptr)
+    {
+        jmethodID method = env->GetMethodID(
+            type, "getMediaStoragePath", "()Ljava/lang/String;");
+        if (method != nullptr)
+        {
+            jstring value =
+                static_cast<jstring>(env->CallObjectMethod(activity, method));
+            if (env->ExceptionCheck())
+            {
+                env->ExceptionClear();
+                value = nullptr;
+            }
+            if (value != nullptr)
+            {
+                const char *utf = env->GetStringUTFChars(value, nullptr);
+                if (utf != nullptr)
+                {
+                    result = utf;
+                    env->ReleaseStringUTFChars(value, utf);
+                }
+                env->DeleteLocalRef(value);
+            }
+        }
+        if (env->ExceptionCheck())
+        {
+            env->ExceptionClear();
+        }
+        env->DeleteLocalRef(type);
+    }
+    env->DeleteLocalRef(activity);
+    return result;
 }
 #endif
 
@@ -847,7 +893,9 @@ extern "C" void MikuPan_LoadConfiguration(const char *filename)
     if (mikupan_configuration.data_folder[0] == '\0')
     {
 #ifdef __ANDROID__
-        const char *base = SDL_GetAndroidExternalStoragePath();
+        const std::string media_default = AndroidExternalMediaDirectory();
+        const char *base = media_default.empty()
+            ? SDL_GetAndroidExternalStoragePath() : media_default.c_str();
         if (base == nullptr || base[0] == '\0')
         {
             base = SDL_GetAndroidInternalStoragePath();
@@ -879,44 +927,75 @@ extern "C" void MikuPan_LoadConfiguration(const char *filename)
         info_log("Using game data bundled in APK assets: %s", assets_folder);
     }
 
-    /* A real filesystem path under Android/data/<package>/files is the most
-     * reliable location: the game reads it directly, the Xbox importer and
-     * runtime caches can use std::filesystem, and the player can copy files
-     * there from a file manager or over USB. When it holds both disc images
-     * it takes priority over a SAF content:// folder and bundled assets. */
-    if (const char *external = SDL_GetAndroidExternalStoragePath())
+    /* Android/media/<package> is reachable from file managers on Android 11+
+     * (unlike Android/data) and still gives the app real file paths for the
+     * game data, the Xbox importer and the runtime caches. Search it first,
+     * then fall back to the Android/data/<package>/files location. A real
+     * path holding both disc images takes priority over a SAF content://
+     * folder. */
+    bool found_external = false;
+    std::filesystem::path found;
+    auto adopt_found = [&](const std::filesystem::path& dir, const char *label)
     {
-        info_log("Android external files directory: %s", external);
-        const std::filesystem::path root =
-            std::filesystem::u8path(external);
-        std::filesystem::path found;
-        bool ok = FindAndroidGameDataFolder(root, found, 2);
-        if (!ok)
+        const std::string folder = dir.string();
+        std::strncpy(mikupan_configuration.data_folder, folder.c_str(),
+                     sizeof(mikupan_configuration.data_folder) - 1);
+        mikupan_configuration.data_folder
+            [sizeof(mikupan_configuration.data_folder) - 1] = '\0';
+        info_log("Using game data from %s: %s", label, folder.c_str());
+        found_external = true;
+    };
+
+    const std::string media_dir = AndroidExternalMediaDirectory();
+    if (!media_dir.empty())
+    {
+        info_log("Android external media directory: %s", media_dir.c_str());
+        const std::filesystem::path media_root =
+            std::filesystem::u8path(media_dir);
+        if (FindAndroidGameDataFolder(media_root, found, 2))
         {
-            const std::filesystem::path package_root = root.parent_path();
-            if (!package_root.empty() && package_root != root)
-            {
-                ok = FindAndroidGameDataFolder(package_root, found, 2);
-            }
+            adopt_found(found, "Android media directory");
         }
-        if (!ok)
+        else if (media_root.has_parent_path()
+                 && FindAndroidGameDataFolder(media_root.parent_path(), found, 2))
         {
-            LogAndroidGameDataSearch(root);
-        }
-        if (ok)
-        {
-            const std::string folder = found.string();
-            std::strncpy(mikupan_configuration.data_folder, folder.c_str(),
-                         sizeof(mikupan_configuration.data_folder) - 1);
-            mikupan_configuration.data_folder
-                [sizeof(mikupan_configuration.data_folder) - 1] = '\0';
-            info_log("Using game data from Android external files directory: %s",
-                     folder.c_str());
+            adopt_found(found, "Android media directory");
         }
     }
     else
     {
-        info_log("Android external files directory is unavailable");
+        info_log("Android external media directory is unavailable");
+    }
+
+    if (!found_external)
+    {
+        if (const char *external = SDL_GetAndroidExternalStoragePath())
+        {
+            info_log("Android external files directory: %s", external);
+            const std::filesystem::path root =
+                std::filesystem::u8path(external);
+            bool ok = FindAndroidGameDataFolder(root, found, 2);
+            if (!ok)
+            {
+                const std::filesystem::path package_root = root.parent_path();
+                if (!package_root.empty() && package_root != root)
+                {
+                    ok = FindAndroidGameDataFolder(package_root, found, 2);
+                }
+            }
+            if (!ok)
+            {
+                LogAndroidGameDataSearch(root);
+            }
+            if (ok)
+            {
+                adopt_found(found, "Android external files directory");
+            }
+        }
+        else
+        {
+            info_log("Android external files directory is unavailable");
+        }
     }
 #endif
 

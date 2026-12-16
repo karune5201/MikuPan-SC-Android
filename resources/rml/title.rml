@@ -70,15 +70,6 @@
                     <span class="title-menu-divider title-menu-divider-right"></span>
                     <span class="title-menu-label">Exit Game</span>
                 </button>
-                <button id="title-menu-option" class="title-menu-button">
-                    <span class="title-menu-backing title-menu-backing-left"></span>
-                    <span class="title-menu-backing title-menu-backing-center"></span>
-                    <span class="title-menu-backing title-menu-backing-right"></span>
-                    <span class="title-menu-divider title-menu-divider-left"></span>
-                    <span class="title-menu-divider title-menu-divider-center"></span>
-                    <span class="title-menu-divider title-menu-divider-right"></span>
-                    <span class="title-menu-label">Option</span>
-                </button>
             </div>
 
             <div id="title-exit-dialog" class="hidden">
