@@ -23,6 +23,7 @@ extern "C" {
 #define MIKUPAN_RML_TITLE_COMMAND_EXIT_GAME 6
 #define MIKUPAN_RML_TITLE_COMMAND_EXIT_YES 7
 #define MIKUPAN_RML_TITLE_COMMAND_EXIT_NO 8
+#define MIKUPAN_RML_TITLE_COMMAND_OPTIONS 9
 
 int MikuPan_RmlTitleIsAvailable(void);
 void MikuPan_RmlTitleShowPress(float prompt_alpha);

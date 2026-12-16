@@ -96,8 +96,10 @@ static int TitleDebugSelectionMenuActive(void)
 
 static int TitleRmlScreenActive(void)
 {
-    return (MikuPan_IsJapaneseGameData() || MikuPan_TitleUseRoomBackground() != 0)
-           && MikuPan_RmlTitleIsAvailable() != 0;
+    /* The modern menu is the program's own title screen, so it is used
+       whenever the RML layer is available, regardless of which data set is
+       loaded or whether the room background could be built. */
+    return MikuPan_RmlTitleIsAvailable() != 0;
 }
 
 static int TitleRmlMenuCommandSelection(int command)
@@ -114,6 +116,8 @@ static int TitleRmlMenuCommandSelection(int command)
         return 3;
     case MIKUPAN_RML_TITLE_COMMAND_EXIT_GAME:
         return 4;
+    case MIKUPAN_RML_TITLE_COMMAND_OPTIONS:
+        return 5;
     default:
         return -1;
     }
@@ -211,6 +215,13 @@ static int TitleConfirmSettingsOrExit(int rml_title)
     {
         exit_prompt_open = 1;
         exit_prompt_sel = 1;
+        SeStartFix(SE_CLIC, 0, 0x1000, 0x1000, 0);
+        return 1;
+    }
+
+    if (title_wrk.csr == 5)
+    {
+        TitleOpenSettingsMode();
         SeStartFix(SE_CLIC, 0, 0x1000, 0x1000, 0);
         return 1;
     }
@@ -1579,7 +1590,7 @@ void TitleStartSlctYW(u_char pad_off, u_char alp_max)
 
     if (TitleRmlScreenActive() != 0)
     {
-        int rml_menu_count = 5;
+        int rml_menu_count = 6;
         int rml_selection;
         int rml_command;
         int rml_command_selection;
@@ -2013,7 +2024,7 @@ void TitleStartSlctYW(u_char pad_off, u_char alp_max)
     int up_pressed;
 
     rml_title = TitleRmlScreenActive();
-    rml_menu_count = rml_title != 0 ? 5 : 3;
+    rml_menu_count = rml_title != 0 ? 6 : 3;
 
     if (title_wrk.csr >= rml_menu_count)
     {

@@ -67,7 +67,8 @@ struct MikuPanRmlTitleState
     Rml::Element* exit_no_button = nullptr;
     Rml::Element* settings_button = nullptr;
     Rml::Element* exit_button = nullptr;
-    std::array<Rml::Element*, 5> menu_buttons{};
+    Rml::Element* option_button = nullptr;
+    std::array<Rml::Element*, 6> menu_buttons{};
     std::vector<std::unique_ptr<Rml::EventListener>> listeners;
     int queued_command = MIKUPAN_RML_TITLE_COMMAND_NONE;
     int queued_selection = -1;
@@ -299,8 +300,8 @@ static void MikuPan_RmlTitleUpdateSmoke(void)
 
 static void MikuPan_RmlTitleSyncMenu(void)
 {
-    const int count = std::clamp(g_title.active_menu_count, 0, 5);
-    for (int i = 0; i < 5; i++)
+    const int count = std::clamp(g_title.active_menu_count, 0, 6);
+    for (int i = 0; i < 6; i++)
     {
         Rml::Element* button = g_title.menu_buttons[i];
         if (button == nullptr)
@@ -378,12 +379,14 @@ static bool MikuPan_RmlTitleLoadDocument(void)
     g_title.exit_no_button = MikuPan_RmlTitleGetElement("title-exit-no");
     g_title.settings_button = MikuPan_RmlTitleGetElement("title-menu-settings");
     g_title.exit_button = MikuPan_RmlTitleGetElement("title-menu-exit");
+    g_title.option_button = MikuPan_RmlTitleGetElement("title-menu-option");
 
     g_title.menu_buttons[0] = MikuPan_RmlTitleGetElement("title-menu-new");
     g_title.menu_buttons[1] = MikuPan_RmlTitleGetElement("title-menu-load");
     g_title.menu_buttons[2] = MikuPan_RmlTitleGetElement("title-menu-album");
     g_title.menu_buttons[3] = g_title.settings_button;
     g_title.menu_buttons[4] = g_title.exit_button;
+    g_title.menu_buttons[5] = g_title.option_button;
 
     MikuPan_RmlTitleAddListener(
         g_title.press_button,
@@ -391,15 +394,16 @@ static bool MikuPan_RmlTitleLoadDocument(void)
         std::make_unique<MikuPanTitleButtonListener>(
             -1, MIKUPAN_RML_TITLE_COMMAND_PRESS_START));
 
-    static constexpr int kCommands[5] = {
+    static constexpr int kCommands[6] = {
         MIKUPAN_RML_TITLE_COMMAND_NEW_GAME,
         MIKUPAN_RML_TITLE_COMMAND_LOAD_GAME,
         MIKUPAN_RML_TITLE_COMMAND_ALBUM,
         MIKUPAN_RML_TITLE_COMMAND_SETTINGS,
         MIKUPAN_RML_TITLE_COMMAND_EXIT_GAME,
+        MIKUPAN_RML_TITLE_COMMAND_OPTIONS,
     };
 
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < 6; i++)
     {
         MikuPan_RmlTitleAddListener(
             g_title.menu_buttons[i],
@@ -523,7 +527,7 @@ void MikuPan_RmlTitleShowMenu(int selected_index, int menu_count)
         return;
     }
 
-    const int count = std::clamp(menu_count, 0, 5);
+    const int count = std::clamp(menu_count, 0, 6);
     g_title.active_menu_count = count;
     g_title.active_selection = count > 0 ? std::clamp(selected_index, 0, count - 1) : 0;
 
@@ -604,11 +608,11 @@ void MikuPan_RmlTitleApplyLanguage(int language)
         return;
     }
 
-    static const char* const kMenuLabels[5] = {
-        "New Game", "Load Game", "Album", "Settings", "Exit Game",
+    static const char* const kMenuLabels[6] = {
+        "New Game", "Load Game", "Album", "Settings", "Exit Game", "Option",
     };
 
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < 6; i++)
     {
         Rml::Element* button = g_title.menu_buttons[i];
         Rml::Element* label = button != nullptr ? button->QuerySelector(".title-menu-label") : nullptr;
