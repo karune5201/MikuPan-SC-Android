@@ -6,9 +6,9 @@ option(MIKUPAN_ANDROID_APK
         "Create a debug-signed Android APK target named MikuPan-apk."
         ON)
 
-set(MIKUPAN_ANDROID_PACKAGE "io.github.mikompilation.mikupan"
+set(MIKUPAN_ANDROID_PACKAGE "pachisot.zero"
         CACHE STRING "Android application package name.")
-set(MIKUPAN_ANDROID_LABEL "${PROJECT_NAME}"
+set(MIKUPAN_ANDROID_LABEL "零zero"
         CACHE STRING "Android launcher label.")
 set(MIKUPAN_ANDROID_VERSION_CODE "1"
         CACHE STRING "Android application versionCode.")

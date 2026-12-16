@@ -15,6 +15,7 @@
 #include "main/glob.h"
 #include "graphics/mov/movie.h"
 #include "mikupan/io/mikupan_controller.h"
+#include "mikupan/mikupan_i18n.h"
 #include "mikupan/ui/mikupan_rml_options.h"
 #include "mikupan/ui/mikupan_rml_save_load.h"
 #include "mikupan/ui/mikupan_rml_save_point.h"
@@ -25,6 +26,8 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <string>
 
 namespace
 {
@@ -71,6 +74,8 @@ enum Behavior
     B_SKIP,
     B_PREV,
     B_NEXT,
+    B_NEAR,
+    B_FAR,
 };
 
 struct TouchItem
@@ -84,7 +89,7 @@ struct TouchItem
 };
 
 /* Pages: 0 通用 1 探索 2 第一人称 3 射影机 4 影片 5 暂停 */
-const TouchItem kItems[] = {
+const TouchItem kDefaultItems[] = {
     /*  0 */ {"",         B_MOVE,       240,  824, 264, 264, 276, 276, 14,  0},
     /*  1 */ {"",         B_DPAD,       240,  824, 320, 320, 336, 336, 33,  0},
     /*  2 */ {"奔跑",     B_RUN,        284,  526, 152, 152, 160, 160,  6, 48},
@@ -99,17 +104,112 @@ const TouchItem kItems[] = {
     /* 11 */ {"强力镜头", B_POWER,     2036,  592, 118, 118, 132, 132,  8, 54},
     /* 12 */ {"胶卷",     B_FILM,      2048,  372, 108, 108, 124, 124,  8, 50},
     /* 13 */ {"镜头",     B_LENS,      2288,  372, 108, 108, 124, 124,  8, 50},
-    /* 14 */ {"收机",     B_LOWER,     2284,  592, 118, 118, 132, 132,  8, 54},
-    /* 15 */ {"",         B_AIM,       1280,    0,1280,1440,1280,1440, 12,  0},
-    /* 16 */ {"确定",     B_CONFIRM,   2160,  824, 194, 194, 200, 200, 33, 58},
-    /* 17 */ {"取消",     B_BACK,      2200,  530, 164, 164, 172, 172,  1, 50},
-    /* 18 */ {"开始",     B_START,     2048,   66, 168,  84, 172, 124,  1, 32},
-    /* 19 */ {"跳过",     B_SKIP,      2048,   66, 168,  84, 172, 124, 16, 32},
-    /* 20 */ {"返回",     B_BACK,      2200,  530, 164, 164, 172, 172, 32, 50},
-    /* 21 */ {"上页",     B_PREV,      2048,  228, 168,  84, 172, 124,  1, 32},
-    /* 22 */ {"下页",     B_NEXT,      2288,  228, 168,  84, 172, 124,  1, 32},
+    /* 14 */ {"拉近",     B_NEAR,      2254,  216, 168,  84, 168, 124,  8, 32},
+    /* 15 */ {"拉远",     B_FAR,       2082,  216, 168,  84, 168, 124,  8, 32},
+    /* 16 */ {"收机",     B_LOWER,     2284,  592, 118, 118, 132, 132,  8, 54},
+    /* 17 */ {"",         B_AIM,       1280,    0,1280,1440,1280,1440, 12,  0},
+    /* 18 */ {"确定",     B_CONFIRM,   2160,  824, 194, 194, 200, 200, 33, 58},
+    /* 19 */ {"返回",     B_BACK,      2200,  530, 164, 164, 172, 172,  1, 50},
+    /* 20 */ {"开始",     B_START,     2048,   66, 168,  84, 172, 124,  1, 32},
+    /* 21 */ {"跳过",     B_SKIP,      2048,   66, 168,  84, 172, 124, 16, 32},
+    /* 22 */ {"返回",     B_BACK,      2200,  530, 164, 164, 172, 172, 32, 50},
+    /* 23 */ {"上页",     B_PREV,      2048,  228, 168,  84, 172, 124,  1, 32},
+    /* 24 */ {"下页",     B_NEXT,      2288,  228, 168,  84, 172, 124,  1, 32},
 };
-constexpr int kItemCount = static_cast<int>(sizeof(kItems) / sizeof(kItems[0]));
+constexpr int kItemCount = static_cast<int>(sizeof(kDefaultItems) / sizeof(kDefaultItems[0]));
+
+/* Runtime copy of the layout; geometry may be edited and saved by the user. */
+TouchItem g_items[kItemCount];
+bool g_layout_ready = false;
+
+std::string LayoutPath()
+{
+    char *base = SDL_GetPrefPath("Pachisot", "Zero");
+    std::string path = "touch_layout.txt";
+    if (base != nullptr && base[0] != '\0')
+    {
+        path = std::string(base) + "touch_layout.txt";
+    }
+    if (base != nullptr) SDL_free(base);
+    return path;
+}
+
+void ResetLayoutToDefault()
+{
+    for (int i = 0; i < kItemCount; ++i) g_items[i] = kDefaultItems[i];
+}
+
+void RestoreGeometry(int index)
+{
+    if (index < 0 || index >= kItemCount) return;
+    TouchItem &it = g_items[index];
+    const TouchItem &def = kDefaultItems[index];
+    it.x = def.x;
+    it.y = def.y;
+    it.w = def.w;
+    it.h = def.h;
+    it.w2 = def.w2;
+    it.h2 = def.h2;
+    it.font_size = def.font_size;
+}
+
+void SaveLayout()
+{
+    FILE *fp = std::fopen(LayoutPath().c_str(), "w");
+    if (fp == nullptr) return;
+    std::fprintf(fp, "MikuPanTouchLayout 1\n");
+    for (int i = 0; i < kItemCount; ++i)
+    {
+        const TouchItem &it = g_items[i];
+        std::fprintf(fp, "%d %.2f %.2f %.2f %.2f %.2f %.2f %.2f\n",
+                     i, it.x, it.y, it.w, it.h, it.w2, it.h2, it.font_size);
+    }
+    std::fclose(fp);
+}
+
+void LoadLayout()
+{
+    ResetLayoutToDefault();
+    FILE *fp = std::fopen(LayoutPath().c_str(), "r");
+    if (fp == nullptr) return;
+    char header[64] = {};
+    if (std::fgets(header, sizeof(header), fp) == nullptr)
+    {
+        std::fclose(fp);
+        return;
+    }
+    int idx;
+    float x, y, w, h, w2, h2, font;
+    while (std::fscanf(fp, "%d %f %f %f %f %f %f %f",
+                       &idx, &x, &y, &w, &h, &w2, &h2, &font) == 8)
+    {
+        if (idx < 0 || idx >= kItemCount) continue;
+        if (std::isnan(x) || std::isnan(y) || std::isnan(w) || std::isnan(h)
+            || std::isnan(w2) || std::isnan(h2) || std::isnan(font))
+        {
+            continue;
+        }
+        if (w < 24.0f || h < 24.0f || w2 < 24.0f || h2 < 24.0f) continue;
+        if (w > 2600.0f || h > 1500.0f || w2 > 2600.0f || h2 > 1500.0f) continue;
+        if (x < -1300.0f || x > 3900.0f || y < -1300.0f || y > 2900.0f) continue;
+        TouchItem &it = g_items[idx];
+        it.x = x;
+        it.y = y;
+        it.w = w;
+        it.h = h;
+        it.w2 = w2;
+        it.h2 = h2;
+        if (font >= 0.0f && font <= 200.0f) it.font_size = font;
+    }
+    std::fclose(fp);
+}
+
+void EnsureLayout()
+{
+    if (g_layout_ready) return;
+    g_layout_ready = true;
+    LoadLayout();
+}
 
 constexpr int kMaxFingers = 10;
 
@@ -122,7 +222,15 @@ struct TouchFinger
     float x, y;
 };
 
+struct EditFinger
+{
+    SDL_FingerID id;
+    bool active;
+    float x, y;
+};
+
 TouchFinger g_fingers[kMaxFingers];
+EditFinger g_edit_fingers[kMaxFingers];
 bool g_pad_used = false;
 int g_page = PAGE_EXPLORE;
 bool g_synth_consumed = false;
@@ -131,11 +239,29 @@ bool g_item_active[kItemCount];
 bool g_dpad_dirs[4];               /* up, down, left, right */
 int g_item_owner[kItemCount];      /* finger index or -1 */
 
+/* Layout editor state. */
+bool g_edit_mode = false;
+int g_edit_page = PAGE_EXPLORE;
+int g_edit_selected = -1;
+int g_edit_drag = -1;              /* index into g_edit_fingers */
+int g_edit_pinch = -1;             /* index into g_edit_fingers */
+float g_edit_drag_off_x = 0.0f;
+float g_edit_drag_off_y = 0.0f;
+float g_edit_pinch_dist = 0.0f;
+float g_edit_pinch_w = 0.0f;
+float g_edit_pinch_h = 0.0f;
+float g_edit_pinch_w2 = 0.0f;
+float g_edit_pinch_h2 = 0.0f;
+float g_edit_pinch_font = 0.0f;
+float g_editor_x0 = 0.0f, g_editor_y0 = 0.0f;
+float g_editor_x1 = 0.0f, g_editor_y1 = 0.0f;
+bool g_editor_rect_valid = false;
+
 struct ScreenInfo
 {
     float w, h;
-    float s;
-    float ox, oy;
+    float s;            /* uniform size scale, keeps round controls round */
+    float sx, sy;       /* per-axis scale used to anchor items to the screen */
 };
 
 ScreenInfo GetScreenInfo()
@@ -149,39 +275,12 @@ ScreenInfo GetScreenInfo()
     }
     if (sc.w > 0.0f && sc.h > 0.0f)
     {
-        /* The game's 2D interface is drawn in the centred 640x448 PS2
-         * viewport of the picture, so lay the touch canvas out inside that
-         * same rect instead of the whole display. */
-        int render_w = MikuPan_GetRenderResolutionWidth();
-        int render_h = MikuPan_GetRenderResolutionHeight();
-        if (render_w <= 0 || render_h <= 0)
-        {
-            render_w = 640;
-            render_h = 448;
-        }
-        const float picture_aspect = (float)render_w / (float)render_h;
-        float picture_w, picture_h;
-        if (sc.w / sc.h > picture_aspect)
-        {
-            picture_h = sc.h;
-            picture_w = sc.h * picture_aspect;
-        }
-        else
-        {
-            picture_w = sc.w;
-            picture_h = sc.w / picture_aspect;
-        }
-        const float scale = std::min((float)render_w / 640.0f,
-                                     (float)render_h / 448.0f);
-        const float unit = picture_w / (float)render_w;
-        const float ui_w = 640.0f * scale * unit;
-        const float ui_h = 448.0f * scale * unit;
-        const float ui_x = (sc.w - ui_w) * 0.5f;
-        const float ui_y = (sc.h - ui_h) * 0.5f;
-
-        sc.s = std::min(ui_w / kCanvasW, ui_h / kCanvasH);
-        sc.ox = ui_x + (ui_w - kCanvasW * sc.s) * 0.5f;
-        sc.oy = ui_y + (ui_h - kCanvasH * sc.s) * 0.5f;
+        /* The touch canvas fills the whole display: control positions are
+         * mapped onto the real screen so they hug its edges on any aspect
+         * ratio, while their sizes stay uniform so circles stay round. */
+        sc.sx = sc.w / kCanvasW;
+        sc.sy = sc.h / kCanvasH;
+        sc.s = std::min(sc.sx, sc.sy);
     }
     return sc;
 }
@@ -189,10 +288,12 @@ ScreenInfo GetScreenInfo()
 void ItemGeometry(const TouchItem &it, const ScreenInfo &sc,
                   float *cx, float *cy, float *hw, float *hh)
 {
-    *cx = sc.ox + (it.x + it.w * 0.5f) * sc.s;
-    *cy = sc.oy + (it.y + it.h * 0.5f) * sc.s;
-    *hw = it.w * 0.5f * sc.s;
-    *hh = it.h * 0.5f * sc.s;
+    *cx = (it.x + it.w * 0.5f) * sc.sx;
+    *cy = (it.y + it.h * 0.5f) * sc.sy;
+    /* The camera area covers exactly the right half of the screen. */
+    const bool stretch = (it.behavior == B_AIM);
+    *hw = it.w * 0.5f * (stretch ? sc.sx : sc.s);
+    *hh = it.h * 0.5f * (stretch ? sc.sy : sc.s);
 }
 
 bool IsCircle(const TouchItem &it)
@@ -204,8 +305,9 @@ bool HitItem(const TouchItem &it, const ScreenInfo &sc, float x, float y)
 {
     float cx, cy, hw, hh;
     ItemGeometry(it, sc, &cx, &cy, &hw, &hh);
-    const float hx = it.w2 * 0.5f * sc.s;
-    const float hy = it.h2 * 0.5f * sc.s;
+    const bool stretch = (it.behavior == B_AIM);
+    const float hx = it.w2 * 0.5f * (stretch ? sc.sx : sc.s);
+    const float hy = it.h2 * 0.5f * (stretch ? sc.sy : sc.s);
     const float dx = x - cx;
     const float dy = y - cy;
     if (IsCircle(it) || it.behavior == B_MOVE || it.behavior == B_DPAD)
@@ -215,30 +317,57 @@ bool HitItem(const TouchItem &it, const ScreenInfo &sc, float x, float y)
     return std::fabs(dx) <= hx && std::fabs(dy) <= hy;
 }
 
-bool ItemShown(int index, int page)
+bool GamepadConnected()
 {
-    return (kItems[index].page_mask & (1u << page)) != 0;
+    return SDL_HasGamepad() || MikuPan_GetController() != NULL;
 }
 
-int FindItemAt(float x, float y, const ScreenInfo &sc)
+bool ItemShown(int index, int page)
+{
+    if ((g_items[index].page_mask & (1u << page)) == 0) return false;
+    /* While a gamepad is connected / in use, the on-screen settings button
+     * is hidden; the gamepad's Home (Guide) button opens the menu instead. */
+    if (g_items[index].behavior == B_SETTINGS && !g_edit_mode
+        && (g_pad_used || GamepadConnected()))
+    {
+        return false;
+    }
+    return true;
+}
+
+int FindItemAt(float x, float y, const ScreenInfo &sc, int page)
 {
     /* Later entries win, mirroring the reference hit order. The aim zone is
      * the background of the camera view and is checked separately. */
     int hit = -1;
     for (int i = 0; i < kItemCount; ++i)
     {
-        if (kItems[i].behavior == B_AIM) continue;
-        if (!ItemShown(i, g_page)) continue;
-        if (HitItem(kItems[i], sc, x, y)) hit = i;
+        if (g_items[i].behavior == B_AIM) continue;
+        if (!ItemShown(i, page)) continue;
+        if (HitItem(g_items[i], sc, x, y)) hit = i;
     }
     if (hit >= 0) return hit;
     for (int i = 0; i < kItemCount; ++i)
     {
-        if (kItems[i].behavior != B_AIM) continue;
-        if (!ItemShown(i, g_page)) continue;
-        if (HitItem(kItems[i], sc, x, y)) return i;
+        if (g_items[i].behavior != B_AIM) continue;
+        if (!ItemShown(i, page)) continue;
+        if (HitItem(g_items[i], sc, x, y)) return i;
     }
     return -1;
+}
+
+int FindMoveItem()
+{
+    for (int i = 0; i < kItemCount; ++i)
+    {
+        if (g_items[i].behavior == B_MOVE) return i;
+    }
+    return -1;
+}
+
+int ActivePage()
+{
+    return g_edit_mode ? g_edit_page : g_page;
 }
 
 /* ------------------------------------------------------------------ */
@@ -289,6 +418,7 @@ int CurrentPage()
 
 bool ControlsShown()
 {
+    if (g_edit_mode) return true;
     return !g_pad_used && !AnyOverlayOpen();
 }
 
@@ -319,15 +449,17 @@ int ButtonFor(Behavior b)
         case B_SHOOT:                                          /* shutter */
             return shoulder_toggle ? MIKUPAN_CONTROLLER_CIRCLE
                                    : MIKUPAN_CONTROLLER_R1;
-        case B_POWER:      return MIKUPAN_CONTROLLER_L1;       /* special function */
+        case B_POWER:      return MIKUPAN_CONTROLLER_R1;       /* special function */
         case B_FILM:       return MIKUPAN_CONTROLLER_L3;       /* no FF1 action */
         case B_LENS:       return MIKUPAN_CONTROLLER_R3;       /* no FF1 action */
         case B_CONFIRM:    return MIKUPAN_CONTROLLER_CROSS;    /* OK (alt 5) */
-        case B_BACK:       return MIKUPAN_CONTROLLER_CIRCLE;   /* cancel (alt 7) */
+        case B_BACK:       return MIKUPAN_CONTROLLER_TRIANGLE; /* back / cancel (alt 4) */
         case B_START:      return MIKUPAN_CONTROLLER_START;    /* start (alt 12) */
         case B_SKIP:       return MIKUPAN_CONTROLLER_START;    /* skip movie */
         case B_PREV:       return MIKUPAN_CONTROLLER_L1;       /* previous page (alt 8) */
         case B_NEXT:       return MIKUPAN_CONTROLLER_R1;       /* next page (alt 10) */
+        case B_NEAR:       return MIKUPAN_CONTROLLER_L2;       /* zoom in */
+        case B_FAR:        return MIKUPAN_CONTROLLER_R2;       /* zoom out */
         default:           return -1;
     }
 }
@@ -342,6 +474,17 @@ void ClearFingers()
     }
 }
 
+void ClearEditFingers()
+{
+    for (EditFinger &f : g_edit_fingers)
+    {
+        f.active = false;
+        f.id = 0;
+    }
+    g_edit_drag = -1;
+    g_edit_pinch = -1;
+}
+
 TouchFinger *FingerById(SDL_FingerID id)
 {
     for (TouchFinger &f : g_fingers)
@@ -349,6 +492,20 @@ TouchFinger *FingerById(SDL_FingerID id)
         if (f.active && f.id == id) return &f;
     }
     return nullptr;
+}
+
+EditFinger *EditFingerById(SDL_FingerID id)
+{
+    for (EditFinger &f : g_edit_fingers)
+    {
+        if (f.active && f.id == id) return &f;
+    }
+    return nullptr;
+}
+
+int EditFingerIndex(const EditFinger *f)
+{
+    return static_cast<int>(f - g_edit_fingers);
 }
 
 void NormalizeStick(float &vx, float &vy, float radius)
@@ -373,6 +530,87 @@ void NormalizeStick(float &vx, float &vy, float radius)
 }
 
 /* ------------------------------------------------------------------ */
+/* Layout editing                                                      */
+/* ------------------------------------------------------------------ */
+
+void ClampItem(TouchItem &it)
+{
+    it.w = std::clamp(it.w, 32.0f, 2400.0f);
+    it.h = std::clamp(it.h, 32.0f, 1400.0f);
+    it.w2 = std::clamp(it.w2, std::max(24.0f, it.w), 2560.0f);
+    it.h2 = std::clamp(it.h2, std::max(24.0f, it.h), 1440.0f);
+    it.font_size = std::clamp(it.font_size, 0.0f, 200.0f);
+    it.x = std::clamp(it.x, -it.w * 0.5f, kCanvasW - it.w * 0.5f);
+    it.y = std::clamp(it.y, -it.h * 0.5f, kCanvasH - it.h * 0.5f);
+}
+
+void ScaleSelected(float factor)
+{
+    if (g_edit_selected < 0 || g_edit_selected >= kItemCount) return;
+    TouchItem &it = g_items[g_edit_selected];
+    const float cx = it.x + it.w * 0.5f;
+    const float cy = it.y + it.h * 0.5f;
+    it.w *= factor;
+    it.h *= factor;
+    it.w2 *= factor;
+    it.h2 *= factor;
+    it.font_size *= factor;
+    it.x = cx - it.w * 0.5f;
+    it.y = cy - it.h * 0.5f;
+    ClampItem(it);
+}
+
+bool PointInEditor(float x, float y)
+{
+    return g_editor_rect_valid && x >= g_editor_x0 && x <= g_editor_x1
+        && y >= g_editor_y0 && y <= g_editor_y1;
+}
+
+void ApplyEdit(const ScreenInfo &sc)
+{
+    if (g_edit_selected < 0 || g_edit_selected >= kItemCount) return;
+    TouchItem &it = g_items[g_edit_selected];
+
+    if (g_edit_drag >= 0 && g_edit_fingers[g_edit_drag].active)
+    {
+        if (g_edit_pinch >= 0 && g_edit_fingers[g_edit_pinch].active)
+        {
+            const EditFinger &f0 = g_edit_fingers[g_edit_drag];
+            const EditFinger &f1 = g_edit_fingers[g_edit_pinch];
+            const float dx = f1.x - f0.x;
+            const float dy = f1.y - f0.y;
+            const float d = std::sqrt(dx * dx + dy * dy);
+            if (g_edit_pinch_dist > 1.0f && d > 1.0f)
+            {
+                float ratio = d / g_edit_pinch_dist;
+                ratio = std::clamp(ratio, 0.2f, 4.0f);
+                it.w = g_edit_pinch_w * ratio;
+                it.h = g_edit_pinch_h * ratio;
+                it.w2 = std::max(g_edit_pinch_w2 * ratio, it.w);
+                it.h2 = std::max(g_edit_pinch_h2 * ratio, it.h);
+                it.font_size = g_edit_pinch_font * ratio;
+                const float mx = (f0.x + f1.x) * 0.5f;
+                const float my = (f0.y + f1.y) * 0.5f;
+                const float cx = mx / sc.sx;
+                const float cy = my / sc.sy;
+                it.x = cx - it.w * 0.5f;
+                it.y = cy - it.h * 0.5f;
+                ClampItem(it);
+            }
+        }
+        else
+        {
+            const EditFinger &f = g_edit_fingers[g_edit_drag];
+            const float cx = f.x / sc.sx;
+            const float cy = f.y / sc.sy;
+            it.x = cx - g_edit_drag_off_x;
+            it.y = cy - g_edit_drag_off_y;
+            ClampItem(it);
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ */
 /* Input                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -388,12 +626,18 @@ void ApplyFingers(const ScreenInfo &sc)
 
     if (!ControlsShown()) return;
 
+    const bool finder = (g_page == PAGE_CAMERA);
+    /* The game can swap finder sticks (action profile "finder swap sticks"):
+     * swapped -> move reads the left stick and aim reads the right stick,
+     * classic -> move reads the right stick and aim reads the left stick. */
+    const bool swapped = finder && MikuPan_KeyProfileSwapsFinderSticks() != 0;
+
     for (int fi = 0; fi < kMaxFingers; ++fi)
     {
         const TouchFinger &f = g_fingers[fi];
         if (!f.active || f.item < 0) continue;
         const int item_index = f.item;
-        const TouchItem &it = kItems[item_index];
+        const TouchItem &it = g_items[item_index];
         if (!ItemShown(item_index, g_page)) continue;
 
         float cx, cy, hw, hh;
@@ -413,16 +657,35 @@ void ApplyFingers(const ScreenInfo &sc)
                 float vx = f.x - f.start_x;
                 float vy = f.y - f.start_y;
                 NormalizeStick(vx, vy, radius);
+                int x_axis, y_axis;
                 if (it.behavior == B_MOVE)
                 {
-                    MikuPan_AndroidTouchSetStick(MIKUPAN_STICK_LX, vx);
-                    MikuPan_AndroidTouchSetStick(MIKUPAN_STICK_LY, vy);
+                    if (finder && !swapped)
+                    {
+                        x_axis = MIKUPAN_STICK_RX;
+                        y_axis = MIKUPAN_STICK_RY;
+                    }
+                    else
+                    {
+                        x_axis = MIKUPAN_STICK_LX;
+                        y_axis = MIKUPAN_STICK_LY;
+                    }
                 }
                 else
                 {
-                    MikuPan_AndroidTouchSetStick(MIKUPAN_STICK_RX, vx);
-                    MikuPan_AndroidTouchSetStick(MIKUPAN_STICK_RY, vy);
+                    if (finder && !swapped)
+                    {
+                        x_axis = MIKUPAN_STICK_LX;
+                        y_axis = MIKUPAN_STICK_LY;
+                    }
+                    else
+                    {
+                        x_axis = MIKUPAN_STICK_RX;
+                        y_axis = MIKUPAN_STICK_RY;
+                    }
                 }
+                MikuPan_AndroidTouchSetStick(x_axis, vx);
+                MikuPan_AndroidTouchSetStick(y_axis, vy);
                 g_item_active[item_index] = true;
                 g_item_owner[item_index] = fi;
                 break;
@@ -560,15 +823,43 @@ void DrawStickBase(ImDrawList *dl, float cx, float cy, float r, float th,
     ImDrawList_AddCircleFilled(dl, ImVec2{kx, ky}, std::max(kr * 0.22f, 3.0f), kAccent, 16);
 }
 
+const char *EditDisplayName(const TouchItem &it)
+{
+    if (it.label[0] != '\0') return it.label;
+    switch (it.behavior)
+    {
+        case B_MOVE: return MikuPan_Translate("Move stick");
+        case B_DPAD: return MikuPan_Translate("Direction pad");
+        case B_AIM:  return MikuPan_Translate("Camera area");
+        default:     return MikuPan_Translate("Control");
+    }
+}
+
 void DrawItem(ImDrawList *dl, int index, const ScreenInfo &sc, float th)
 {
-    const TouchItem &it = kItems[index];
-    if (!ItemShown(index, g_page)) return;
+    const TouchItem &it = g_items[index];
+    const int page = ActivePage();
+    if (!ItemShown(index, page)) return;
 
     float cx, cy, hw, hh;
     ItemGeometry(it, sc, &cx, &cy, &hw, &hh);
     const bool active = g_item_active[index];
     const float text_size = it.font_size * sc.s;
+
+    if (g_edit_mode && it.behavior == B_AIM)
+    {
+        /* The camera area is the background of the right half of the
+         * screen; in edit mode show it as a translucent rectangle. */
+        ImDrawList_AddRectFilled(dl, ImVec2{cx - hw, cy - hh},
+            ImVec2{cx + hw, cy + hh}, IM_COL32(80, 90, 110, 45), 0.0f, 0);
+        ImDrawList_AddRect(dl, ImVec2{cx - hw, cy - hh},
+            ImVec2{cx + hw, cy + hh},
+            g_edit_selected == index ? kAccent : kEdge,
+            hh * 0.08f, std::max(th, hh * 0.01f), 0);
+        DrawCenteredText(dl, cx, cy, std::max(28.0f, hh * 0.05f),
+            kText, MikuPan_Translate("Camera area"));
+        return;
+    }
 
     switch (it.behavior)
     {
@@ -590,7 +881,7 @@ void DrawItem(ImDrawList *dl, int index, const ScreenInfo &sc, float th)
         case B_DPAD:
         {
             DrawDpad(dl, cx, cy, std::max(hw, hh), th, g_dpad_dirs, active);
-            return;
+            break;
         }
         case B_MOVE:
         {
@@ -618,7 +909,7 @@ void DrawItem(ImDrawList *dl, int index, const ScreenInfo &sc, float th)
             {
                 DrawStickBase(dl, bx, by, r, th, false, bx, by);
             }
-            return;
+            break;
         }
         default:
         {
@@ -636,7 +927,7 @@ void DrawItem(ImDrawList *dl, int index, const ScreenInfo &sc, float th)
                     ImVec2{cx - hw, cy - hh}, ImVec2{cx + hw, cy + hh},
                     active ? kGlassOn : kGlass, rad, 0);
                 ImDrawList_AddRect(dl,
-                    ImVec2{cx - hw, cy - hh}, ImVec2{cx + hw, cy + hh},
+                    ImVec2{cx - hw, cy - hh}, ImVec2(cx + hw, cy + hh),
                     active ? kEdgeOn : kEdge, rad, std::max(th, hh * 0.05f), 0);
             }
             /* Shrink the label to fit the circle if needed. */
@@ -652,9 +943,111 @@ void DrawItem(ImDrawList *dl, int index, const ScreenInfo &sc, float th)
                 }
             }
             DrawCenteredText(dl, cx, cy, size, active ? kTextOn : kText, it.label);
-            return;
+            break;
         }
     }
+
+    if (g_edit_mode)
+    {
+        if (g_edit_selected == index)
+        {
+            ImDrawList_AddRect(dl, ImVec2{cx - hw - th * 2.0f, cy - hh - th * 2.0f},
+                ImVec2{cx + hw + th * 2.0f, cy + hh + th * 2.0f},
+                kAccent, std::min(hw, hh) * 0.3f + 4.0f, th * 2.0f, 0);
+        }
+        if (it.label[0] == '\0')
+        {
+            DrawCenteredText(dl, cx, cy, std::max(24.0f, std::min(hw, hh) * 0.28f),
+                kText, EditDisplayName(it));
+        }
+    }
+}
+
+const char *EditPageName(int page)
+{
+    switch (page)
+    {
+        case PAGE_COMMON:       return MikuPan_Translate("Title / Common");
+        case PAGE_EXPLORE:      return MikuPan_Translate("Explore");
+        case PAGE_FIRST_PERSON: return MikuPan_Translate("First Person");
+        case PAGE_CAMERA:       return MikuPan_Translate("Camera");
+        case PAGE_MOVIE:        return MikuPan_Translate("Movie");
+        case PAGE_PAUSE:        return MikuPan_Translate("Pause");
+        default:                return "";
+    }
+}
+
+void DrawEditPanel(const ScreenInfo &sc)
+{
+    const float ui = std::max(1.0f, sc.h / 720.0f);
+    const float w = 680.0f * ui;
+    igSetNextWindowPos(ImVec2{sc.w * 0.5f, 16.0f * ui}, ImGuiCond_Always,
+                       ImVec2{0.5f, 0.0f});
+    igSetNextWindowSize(ImVec2{w, 0.0f}, ImGuiCond_Always);
+    igBegin("##touch_layout_editor", NULL,
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav
+            | ImGuiWindowFlags_AlwaysAutoResize);
+
+    igText("%s", MikuPan_Translate("Touch Layout Editor"));
+    igTextDisabled("%s", MikuPan_Translate("Drag a control to move it. Pinch with two fingers or use the buttons to resize it."));
+    igSeparator();
+
+    igText("%s: %s", MikuPan_Translate("Page"), EditPageName(g_edit_page));
+    if (igButton(MikuPan_Translate("Previous Page"), ImVec2{0.0f, 0.0f}))
+    {
+        g_edit_page = (g_edit_page + PAGE_COUNT - 1) % PAGE_COUNT;
+        g_edit_selected = -1;
+        ClearEditFingers();
+    }
+    igSameLine(0.0f, 8.0f * ui);
+    if (igButton(MikuPan_Translate("Next Page"), ImVec2{0.0f, 0.0f}))
+    {
+        g_edit_page = (g_edit_page + 1) % PAGE_COUNT;
+        g_edit_selected = -1;
+        ClearEditFingers();
+    }
+
+    const char *selected = (g_edit_selected >= 0 && g_edit_selected < kItemCount)
+        ? EditDisplayName(g_items[g_edit_selected])
+        : MikuPan_Translate("None");
+    igText("%s: %s", MikuPan_Translate("Selected"), selected);
+
+    if (igButton(MikuPan_Translate("Enlarge +"), ImVec2{0.0f, 0.0f}))
+    {
+        ScaleSelected(1.15f);
+    }
+    igSameLine(0.0f, 8.0f * ui);
+    if (igButton(MikuPan_Translate("Shrink -"), ImVec2{0.0f, 0.0f}))
+    {
+        ScaleSelected(1.0f / 1.15f);
+    }
+    igSameLine(0.0f, 8.0f * ui);
+    if (igButton(MikuPan_Translate("Restore Selected"), ImVec2{0.0f, 0.0f}))
+    {
+        RestoreGeometry(g_edit_selected);
+    }
+    igSameLine(0.0f, 8.0f * ui);
+    if (igButton(MikuPan_Translate("Reset All"), ImVec2{0.0f, 0.0f}))
+    {
+        ResetLayoutToDefault();
+    }
+
+    igSeparator();
+    if (igButton(MikuPan_Translate("Save and Exit"), ImVec2{0.0f, 0.0f}))
+    {
+        MikuPan_AndroidPadSetEditMode(0);
+    }
+
+    const ImVec2_c pos = igGetWindowPos();
+    const ImVec2_c size = igGetWindowSize();
+    g_editor_x0 = pos.x;
+    g_editor_y0 = pos.y;
+    g_editor_x1 = pos.x + size.x;
+    g_editor_y1 = pos.y + size.y;
+    g_editor_rect_valid = true;
+
+    igEnd();
 }
 
 } // namespace
@@ -663,6 +1056,30 @@ int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event)
 {
     if (event == NULL) return 0;
     const Uint32 type = event->type;
+    if (g_edit_mode)
+    {
+        /* While editing, only touches on the editor panel reach ImGui; all
+         * other touches drag or pinch the controls. */
+        if (type == SDL_EVENT_MOUSE_MOTION)
+        {
+            if (event->motion.which != SDL_TOUCH_MOUSEID) return 0;
+            if (g_synth_consumed) return 1;
+            return PointInEditor(event->motion.x, event->motion.y) ? 0 : 1;
+        }
+        if (type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+        {
+            if (event->button.which != SDL_TOUCH_MOUSEID) return 0;
+            g_synth_consumed = !PointInEditor(event->button.x, event->button.y);
+            return g_synth_consumed ? 1 : 0;
+        }
+        if (type == SDL_EVENT_MOUSE_BUTTON_UP)
+        {
+            if (event->button.which != SDL_TOUCH_MOUSEID) return 0;
+            g_synth_consumed = false;
+            return 0;
+        }
+        return 0;
+    }
     if (type == SDL_EVENT_MOUSE_MOTION)
     {
         if (event->motion.which != SDL_TOUCH_MOUSEID) return 0;
@@ -671,7 +1088,7 @@ int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event)
         const ScreenInfo sc = GetScreenInfo();
         if (sc.w <= 0.0f || sc.h <= 0.0f) return 0;
         if (g_page == PAGE_CAMERA) return 1;
-        return FindItemAt(event->motion.x, event->motion.y, sc) >= 0;
+        return FindItemAt(event->motion.x, event->motion.y, sc, g_page) >= 0;
     }
     if (type == SDL_EVENT_MOUSE_BUTTON_DOWN || type == SDL_EVENT_MOUSE_BUTTON_UP)
     {
@@ -689,7 +1106,7 @@ int MikuPan_AndroidPadConsumeUiEvent(const SDL_Event *event)
             }
             const ScreenInfo sc = GetScreenInfo();
             if (sc.w <= 0.0f || sc.h <= 0.0f) return 0;
-            if (FindItemAt(event->button.x, event->button.y, sc) >= 0)
+            if (FindItemAt(event->button.x, event->button.y, sc, g_page) >= 0)
             {
                 g_synth_consumed = true;
                 return 1;
@@ -713,6 +1130,7 @@ void MikuPan_AndroidPadReset(void)
 {
     g_synth_consumed = false;
     ClearFingers();
+    ClearEditFingers();
     MikuPan_AndroidTouchReset();
 }
 
@@ -724,9 +1142,54 @@ void MikuPan_AndroidPadNotifyGamepadUsed(void)
     MikuPan_AndroidTouchReset();
 }
 
+void MikuPan_AndroidPadSetEditMode(int enabled)
+{
+    EnsureLayout();
+    if (enabled)
+    {
+        if (g_edit_mode) return;
+        if (MikuPan_UiIsMenuOpen()) MikuPan_UiCloseMenu();
+        if (MikuPan_RmlOptionsIsOpen()) MikuPan_RmlOptionsHandleCancel();
+        g_edit_mode = true;
+        g_edit_page = g_page;
+        g_edit_selected = -1;
+        ClearFingers();
+        ClearEditFingers();
+        g_synth_consumed = false;
+        g_editor_rect_valid = false;
+        MikuPan_ClearGameplayInput();
+        MikuPan_AndroidTouchReset();
+    }
+    else
+    {
+        if (!g_edit_mode) return;
+        SaveLayout();
+        g_edit_mode = false;
+        g_edit_selected = -1;
+        ClearEditFingers();
+        g_synth_consumed = false;
+        g_editor_rect_valid = false;
+        MikuPan_ClearGameplayInput();
+        MikuPan_AndroidTouchReset();
+    }
+}
+
+int MikuPan_AndroidPadIsEditing(void)
+{
+    return g_edit_mode ? 1 : 0;
+}
+
+void MikuPan_AndroidPadResetLayout(void)
+{
+    EnsureLayout();
+    ResetLayoutToDefault();
+    SaveLayout();
+}
+
 void MikuPan_AndroidPadProcessEvent(const SDL_Event *event)
 {
     if (event == NULL) return;
+    EnsureLayout();
 
     switch (event->type)
     {
@@ -734,21 +1197,81 @@ void MikuPan_AndroidPadProcessEvent(const SDL_Event *event)
         {
             g_synth_consumed = false;
             ClearFingers();
+            ClearEditFingers();
             MikuPan_AndroidTouchReset();
             return;
         }
         case SDL_EVENT_FINGER_DOWN:
         {
+            if (g_edit_mode)
+            {
+                const ScreenInfo sc = GetScreenInfo();
+                if (sc.w <= 0.0f || sc.h <= 0.0f) return;
+                const float x = event->tfinger.x * sc.w;
+                const float y = event->tfinger.y * sc.h;
+                if (PointInEditor(x, y)) return;
+                EditFinger *slot = nullptr;
+                for (EditFinger &f : g_edit_fingers)
+                {
+                    if (!f.active) { slot = &f; break; }
+                }
+                if (slot == nullptr) return;
+                slot->id = event->tfinger.fingerID;
+                slot->active = true;
+                slot->x = x;
+                slot->y = y;
+                const int slot_index = EditFingerIndex(slot);
+                const int item = FindItemAt(x, y, sc, g_edit_page);
+                if (item >= 0)
+                {
+                    g_edit_selected = item;
+                    if (g_edit_drag < 0)
+                    {
+                        g_edit_drag = slot_index;
+                        g_edit_pinch = -1;
+                        const float cx = x / sc.sx;
+                        const float cy = y / sc.sy;
+                        g_edit_drag_off_x = cx - g_items[item].x;
+                        g_edit_drag_off_y = cy - g_items[item].y;
+                    }
+                    else if (g_edit_pinch < 0 && g_edit_drag != slot_index)
+                    {
+                        const EditFinger &f0 = g_edit_fingers[g_edit_drag];
+                        const float dx = x - f0.x;
+                        const float dy = y - f0.y;
+                        g_edit_pinch_dist = std::sqrt(dx * dx + dy * dy);
+                        if (g_edit_pinch_dist > 1.0f)
+                        {
+                            g_edit_pinch = slot_index;
+                            const TouchItem &it = g_items[g_edit_selected];
+                            g_edit_pinch_w = it.w;
+                            g_edit_pinch_h = it.h;
+                            g_edit_pinch_w2 = it.w2;
+                            g_edit_pinch_h2 = it.h2;
+                            g_edit_pinch_font = it.font_size;
+                        }
+                    }
+                }
+                return;
+            }
             g_pad_used = false;
             if (!ControlsShown()) return;
             const ScreenInfo sc = GetScreenInfo();
             if (sc.w <= 0.0f || sc.h <= 0.0f) return;
             const float x = event->tfinger.x * sc.w;
             const float y = event->tfinger.y * sc.h;
-            const int item = FindItemAt(x, y, sc);
+            int item = FindItemAt(x, y, sc, g_page);
+            if (item < 0 && g_page == PAGE_CAMERA && x < sc.w * 0.5f)
+            {
+                /* The camera page uses the whole right half as the view
+                 * control, so the left half mirrors it for movement: any
+                 * empty spot on the left lands a floating move stick. */
+                item = FindMoveItem();
+                if (item >= 0 && !ItemShown(item, g_page)) item = -1;
+            }
             if (item < 0) return;
 
-            if (kItems[item].behavior == B_SETTINGS)
+            if (g_items[item].behavior == B_SETTINGS)
             {
                 MikuPan_UiToggleMenu();
                 ClearFingers();
@@ -772,6 +1295,16 @@ void MikuPan_AndroidPadProcessEvent(const SDL_Event *event)
         }
         case SDL_EVENT_FINGER_MOTION:
         {
+            if (g_edit_mode)
+            {
+                EditFinger *f = EditFingerById(event->tfinger.fingerID);
+                if (f == nullptr) return;
+                const ScreenInfo sc = GetScreenInfo();
+                if (sc.w <= 0.0f || sc.h <= 0.0f) return;
+                f->x = event->tfinger.x * sc.w;
+                f->y = event->tfinger.y * sc.h;
+                return;
+            }
             TouchFinger *f = FingerById(event->tfinger.fingerID);
             if (f == nullptr) return;
             const ScreenInfo sc = GetScreenInfo();
@@ -783,6 +1316,37 @@ void MikuPan_AndroidPadProcessEvent(const SDL_Event *event)
         case SDL_EVENT_FINGER_UP:
         case SDL_EVENT_FINGER_CANCELED:
         {
+            if (g_edit_mode)
+            {
+                EditFinger *f = EditFingerById(event->tfinger.fingerID);
+                if (f == nullptr) return;
+                const int index = EditFingerIndex(f);
+                f->active = false;
+                f->id = 0;
+                if (index == g_edit_drag)
+                {
+                    g_edit_drag = -1;
+                    g_edit_pinch = -1;
+                }
+                if (index == g_edit_pinch)
+                {
+                    g_edit_pinch = -1;
+                    if (g_edit_drag >= 0 && g_edit_fingers[g_edit_drag].active
+                        && g_edit_selected >= 0)
+                    {
+                        const ScreenInfo sc = GetScreenInfo();
+                        if (sc.w > 0.0f && sc.h > 0.0f)
+                        {
+                            const EditFinger &f = g_edit_fingers[g_edit_drag];
+                            g_edit_drag_off_x = f.x / sc.sx
+                                - g_items[g_edit_selected].x;
+                            g_edit_drag_off_y = f.y / sc.sy
+                                - g_items[g_edit_selected].y;
+                        }
+                    }
+                }
+                return;
+            }
             TouchFinger *f = FingerById(event->tfinger.fingerID);
             if (f != nullptr)
             {
@@ -799,6 +1363,22 @@ void MikuPan_AndroidPadProcessEvent(const SDL_Event *event)
 
 void MikuPan_AndroidPadTick(void)
 {
+    EnsureLayout();
+    const ScreenInfo sc = GetScreenInfo();
+    if (g_edit_mode)
+    {
+        /* Editing never sends input to the game. */
+        MikuPan_AndroidTouchReset();
+        for (int i = 0; i < kItemCount; ++i)
+        {
+            g_item_active[i] = false;
+            g_item_owner[i] = -1;
+        }
+        for (int i = 0; i < 4; ++i) g_dpad_dirs[i] = false;
+        if (sc.w > 0.0f && sc.h > 0.0f) ApplyEdit(sc);
+        return;
+    }
+
     const int page = CurrentPage();
     if (page != g_page)
     {
@@ -810,7 +1390,6 @@ void MikuPan_AndroidPadTick(void)
         ClearFingers();
     }
 
-    const ScreenInfo sc = GetScreenInfo();
     if (sc.w <= 0.0f || sc.h <= 0.0f)
     {
         MikuPan_AndroidTouchReset();
@@ -821,6 +1400,7 @@ void MikuPan_AndroidPadTick(void)
 
 void MikuPan_AndroidPadRender(void)
 {
+    EnsureLayout();
     const ScreenInfo sc = GetScreenInfo();
     if (sc.w <= 0.0f || sc.h <= 0.0f) return;
     if (!ControlsShown()) return;
@@ -832,6 +1412,10 @@ void MikuPan_AndroidPadRender(void)
     for (int i = 0; i < kItemCount; ++i)
     {
         DrawItem(dl, i, sc, th);
+    }
+    if (g_edit_mode)
+    {
+        DrawEditPanel(sc);
     }
 }
 

@@ -26,6 +26,7 @@
 #include "mikupan/ui/mikupan_rml_options.h"
 #include "mikupan_ui_debug.h"
 #include "mikupan_ui_theme.h"
+#include "mikupan/ui/mikupan_android_touch.h"
 #include "mikupan/gameplay/mikupan_title_scene.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -1456,6 +1457,15 @@ void MikuPan_UiSettingsRender(void)
 
             igEndMenu();
         }
+
+#ifdef __ANDROID__
+        igSeparator();
+        if (igMenuItem_Bool(MikuPan_Translate("Touch Layout..."), NULL, false,
+                            true))
+        {
+            MikuPan_AndroidPadSetEditMode(1);
+        }
+#endif
 
         igSeparator();
         MikuPanUiSaves::MenuItem();

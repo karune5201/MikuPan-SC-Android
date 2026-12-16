@@ -3603,3 +3603,63 @@ msgstr "PSU 存档末尾有额外数据。"
 
 msgid "Invalid archive file count."
 msgstr "封包中的文件数量无效。"
+
+msgid "Touch Layout..."
+msgstr "虚拟按键布局..."
+
+msgid "Touch Layout Editor"
+msgstr "虚拟按键布局编辑"
+
+msgid "Drag a control to move it. Pinch with two fingers or use the buttons to resize it."
+msgstr "拖动按键可移动位置，双指捏合或使用按钮可放大缩小。"
+
+msgid "Page"
+msgstr "页面"
+
+msgid "Previous Page"
+msgstr "上一页"
+
+msgid "Next Page"
+msgstr "下一页"
+
+msgid "Selected"
+msgstr "选中"
+
+msgid "None"
+msgstr "无"
+
+msgid "Enlarge +"
+msgstr "放大 +"
+
+msgid "Shrink -"
+msgstr "缩小 -"
+
+msgid "Restore Selected"
+msgstr "还原选中"
+
+msgid "Reset All"
+msgstr "全部还原"
+
+msgid "Save and Exit"
+msgstr "保存并退出"
+
+msgid "Move stick"
+msgstr "移动摇杆"
+
+msgid "Direction pad"
+msgstr "方向键"
+
+msgid "Camera area"
+msgstr "视角区"
+
+msgid "Control"
+msgstr "按键"
+
+msgid "Title / Common"
+msgstr "标题 / 通用"
+
+msgid "Explore"
+msgstr "探索"
+
+msgid "Movie"
+msgstr "影片"

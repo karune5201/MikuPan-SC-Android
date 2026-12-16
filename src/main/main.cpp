@@ -595,6 +595,11 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
     if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat
         && event->key.key == SDLK_AC_BACK)
     {
+        if (MikuPan_AndroidPadIsEditing())
+        {
+            MikuPan_AndroidPadSetEditMode(0);
+            return SDL_APP_CONTINUE;
+        }
         if (MikuPan_RmlOptionsIsOpen())
         {
             MikuPan_RmlOptionsHandleCancel();
@@ -608,6 +613,30 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
             return SDL_APP_CONTINUE;
         }
         MikuPan_UiToggleMenu();
+        return SDL_APP_CONTINUE;
+    }
+
+    // A connected gamepad's Home (Guide) button opens the settings menu.
+    if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN
+        && event->gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE)
+    {
+        if (MikuPan_AndroidPadIsEditing())
+        {
+            return SDL_APP_CONTINUE;
+        }
+        if (MikuPan_RmlOptionsIsOpen())
+        {
+            MikuPan_RmlOptionsHandleCancel();
+            MikuPan_AndroidPadReset();
+        }
+        else if (MikuPan_UiIsMenuOpen())
+        {
+            MikuPan_UiCloseMenu();
+        }
+        else
+        {
+            MikuPan_UiToggleMenu();
+        }
         return SDL_APP_CONTINUE;
     }
 #endif

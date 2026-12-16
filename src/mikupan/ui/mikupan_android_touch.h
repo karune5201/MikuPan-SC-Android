@@ -18,6 +18,10 @@ void MikuPan_AndroidPadTick(void);
 void MikuPan_AndroidPadRender(void);
 void MikuPan_AndroidPadReset(void);
 void MikuPan_AndroidPadNotifyGamepadUsed(void);
+/* Layout editor: move, pinch/enlarge and restore the on-screen controls. */
+void MikuPan_AndroidPadSetEditMode(int enabled);
+int MikuPan_AndroidPadIsEditing(void);
+void MikuPan_AndroidPadResetLayout(void);
 
 #ifdef __cplusplus
 }
