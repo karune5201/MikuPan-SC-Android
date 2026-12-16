@@ -18,6 +18,7 @@
 #include "mc/mc_disp.h"
 #include "mc/mc_exec.h"
 #include "mc/mc_main.h"
+#include "main/glob.h"
 #include "mc_album.h"
 #include "os/eeiop/eese.h"
 
