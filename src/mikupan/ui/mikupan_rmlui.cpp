@@ -1396,12 +1396,21 @@ static std::string MikuPanRmlNormalizePath(const std::string& source)
 class MikuPanRmlFileInterface final : public Rml::FileInterface
 {
 public:
+    ~MikuPanRmlFileInterface() override
+    {
+        for (auto& entry : streams)
+        {
+            SDL_CloseIO(entry.second);
+        }
+        streams.clear();
+    }
+
     Rml::FileHandle Open(const Rml::String& path) override
     {
         const std::string normalized = MikuPanRmlNormalizePath(path);
         if (normalized.empty())
         {
-            return nullptr;
+            return 0;
         }
 
         const char* sdl_path = MikuPan_GetSdlPath(normalized.c_str());
@@ -1419,14 +1428,22 @@ public:
         if (stream == nullptr)
         {
             info_log("RML: unable to open '%s'", normalized.c_str());
-            return nullptr;
+            return 0;
         }
-        return static_cast<Rml::FileHandle>(stream);
+        const Rml::FileHandle handle = ++next_handle;
+        streams.emplace(handle, stream);
+        return handle;
     }
 
     void Close(Rml::FileHandle file) override
     {
-        SDL_CloseIO(static_cast<SDL_IOStream*>(file));
+        auto it = streams.find(file);
+        if (it == streams.end())
+        {
+            return;
+        }
+        SDL_CloseIO(it->second);
+        streams.erase(it);
     }
 
     size_t Read(void* buffer, size_t size, Rml::FileHandle file) override
@@ -1435,21 +1452,40 @@ public:
         {
             return 0;
         }
-        return SDL_ReadIO(static_cast<SDL_IOStream*>(file), buffer, size);
+        auto it = streams.find(file);
+        if (it == streams.end())
+        {
+            return 0;
+        }
+        return SDL_ReadIO(it->second, buffer, size);
     }
 
     bool Seek(Rml::FileHandle file, long offset, int origin) override
     {
+        auto it = streams.find(file);
+        if (it == streams.end())
+        {
+            return false;
+        }
         const SDL_IOWhence whence = origin == SEEK_END ? SDL_IO_SEEK_END
             : origin == SEEK_CUR ? SDL_IO_SEEK_CUR : SDL_IO_SEEK_SET;
-        return SDL_SeekIO(static_cast<SDL_IOStream*>(file), offset, whence) >= 0;
+        return SDL_SeekIO(it->second, offset, whence) >= 0;
     }
 
     size_t Tell(Rml::FileHandle file) override
     {
-        const Sint64 position = SDL_TellIO(static_cast<SDL_IOStream*>(file));
+        auto it = streams.find(file);
+        if (it == streams.end())
+        {
+            return 0;
+        }
+        const Sint64 position = SDL_TellIO(it->second);
         return position > 0 ? static_cast<size_t>(position) : 0;
     }
+
+private:
+    Rml::FileHandle next_handle = 0;
+    std::unordered_map<Rml::FileHandle, SDL_IOStream*> streams;
 };
 
 
