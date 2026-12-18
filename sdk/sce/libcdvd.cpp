@@ -110,8 +110,11 @@ static int ReadStreamBytes(SDL_IOStream* io, Sint64 offset, void* buf,
 static int ReadFileBytes(const char* path, Sint64 offset, void* buf,
                          size_t size, bool round_to_sector = false)
 {
-    return ReadStreamBytes(SDL_IOFromFile(path, "rb"), offset, buf, size,
-                           round_to_sector);
+    /* Strip the virtual "assets://" scheme so SDL_IOFromFile can open APK
+     * assets through AAssetManager. Plain filesystem paths and content:// URIs
+     * are returned unchanged, so this keeps every existing mode working. */
+    return ReadStreamBytes(SDL_IOFromFile(MikuPan_GetSdlPath(path), "rb"),
+                           offset, buf, size, round_to_sector);
 }
 
 static std::string FindFileByLsn(u_int lsn)

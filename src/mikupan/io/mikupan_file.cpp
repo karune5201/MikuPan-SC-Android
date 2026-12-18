@@ -1660,6 +1660,35 @@ bool MikuPan_ResolveCdPath(const char* path, char* buffer, size_t buffer_size)
             }
             s = resolved_path;
         }
+        else if (folder != nullptr
+                 && (std::strncmp(folder, "assets://", 9) == 0
+                     || std::strncmp(folder, "assets:/", 8) == 0))
+        {
+            /* Game data served from the APK assets: resolve against the
+             * asset-aware path builder. std::filesystem cannot see the virtual
+             * "assets://..." scheme, so the previous code always failed this
+             * lookup and (after suppressing the folder prompt) returned false,
+             * leaving every resolved archive read empty. */
+            std::string resolved_path = MikuPan_GetDataPathString(s);
+            if (MikuPan_GetSdlFileSize(resolved_path.c_str()) == 0)
+            {
+                if (!required_archive)
+                {
+                    return false;
+                }
+
+                if (MikuPan_RequestMissingDataFolderDialog(relative_data_path))
+                {
+                    resolved_path = MikuPan_GetDataPathString(s);
+                }
+
+                if (MikuPan_GetSdlFileSize(resolved_path.c_str()) == 0)
+                {
+                    return false;
+                }
+            }
+            s = resolved_path;
+        }
         else
 #endif
         {
