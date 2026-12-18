@@ -347,6 +347,25 @@ static std::string MikuPan_GetDataPathString(
     {
         return MikuPan_GetAndroidTreeChildUri(folder, relative_path);
     }
+    /* Keep the "assets://" scheme intact. Building this through
+     * std::filesystem::path would collapse "assets://" to "assets:/", which the
+     * SDL asset loader / IsSdlAssetPathString did not recognise. */
+    if (folder != nullptr
+        && (std::strncmp(folder, "assets://", 9) == 0
+            || std::strncmp(folder, "assets:/", 8) == 0))
+    {
+        std::string base(folder);
+        if (base.rfind("assets://", 0) != 0)
+        {
+            base = "assets://" + base.substr(8);
+        }
+        const std::string child = MikuPan_NormalizeRelativePathString(relative_path);
+        if (!base.empty() && base.back() != '/')
+        {
+            base.push_back('/');
+        }
+        return base + child;
+    }
 #endif
 
     return MikuPan_PathUtf8(MikuPan_GetDataRoot() / relative_path);
@@ -369,7 +388,12 @@ static std::string MikuPan_NormalizeSdlAssetPathString(const std::string& path)
 
 static bool MikuPan_IsSdlAssetPathString(const std::string& path)
 {
+    // std::filesystem::path::generic_u8string() collapses the "assets://" scheme
+    // into "assets:/" (a single slash), so paths derived through GetDataRoot()
+    // arrive here as "assets:/binary/...". Accept both spellings (and the
+    // normalised single-slash form) so asset reads are recognised.
     return path.rfind("assets://", 0) == 0
+        || path.rfind("assets:/", 0) == 0
 #ifdef __ANDROID__
         || MikuPan_IsAndroidContentUriString(path)
 #endif
