@@ -649,6 +649,25 @@ static bool MikuPan_IsRequiredArchiveDataFile(
 static bool MikuPan_ShouldPromptForMissingDataFile(
     const std::filesystem::path& path)
 {
+#ifdef __ANDROID__
+    // When the game data is being served from the APK's own assets
+    // (assets://...), a missing loose file must never drop the player into the
+    // folder picker: the required archive files (IMG_HD.BIN / IMG_BD.BIN) were
+    // already validated through the asset-aware path before init, so any
+    // prompt here is for an optional/loose file that simply is not packaged.
+    // Silently fail the read instead of prompting.
+    const char *active_folder = MikuPan_GetActiveDataFolder();
+    if (active_folder != nullptr
+        && std::string(active_folder).rfind("assets://", 0) == 0)
+    {
+        spdlog::info(
+            "[assets] suppress missing-data folder prompt for '{}' "
+            "(game data runs from APK assets)",
+            MikuPan_ToLowerPathString(path));
+        return false;
+    }
+#endif
+
     if (MikuPan_IsRequiredArchiveDataFile(path))
     {
         return true;
