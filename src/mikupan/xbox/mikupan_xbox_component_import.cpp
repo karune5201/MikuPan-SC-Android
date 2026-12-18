@@ -1,5 +1,6 @@
 #include "mikupan_xbox_component_import.h"
 #include "mikupan_xbox_platform.h"
+#include "mikupan/io/mikupan_file_c.h"
 #include "mikupan_xdvdfs.h"
 
 extern "C"
@@ -98,6 +99,24 @@ std::optional<Bytes> ReadFile(const fs::path& path, std::size_t limit)
     file.seekg(0);
     if (!file.read(reinterpret_cast<char*>(bytes.data()), length) ||
         file.peek() != std::char_traits<char>::eof())
+        return std::nullopt;
+    return bytes;
+}
+
+// Reads a loose Xbox source file (e.g. "Media/3ddata/..." or "default.xbe")
+// directly from the active data folder. MikuPan_GetDataFileSize /
+// MikuPan_ReadDataFileRange are asset-aware, so when the game data lives in the
+// read-only APK assets this serves the source straight from the zip without
+// extracting anything to disk.
+std::optional<Bytes> ReadDataFolderFile(std::string_view relative, std::size_t limit)
+{
+    const std::string name(relative);
+    const auto size = MikuPan_GetDataFileSize(name.c_str());
+    if (size == 0 || static_cast<std::size_t>(size) > limit)
+        return std::nullopt;
+
+    Bytes bytes(static_cast<std::size_t>(size));
+    if (!MikuPan_ReadDataFileRange(name.c_str(), 0, bytes.data(), bytes.size()))
         return std::nullopt;
     return bytes;
 }
@@ -351,6 +370,8 @@ bool HasAnyLooseFile(const fs::path& binary,
         std::error_code error;
         if (fs::exists(binary / fs::path(std::string(file.relative_path)), error))
             return true;
+        if (MikuPan_GetDataFileSize(std::string(file.relative_path).c_str()) > 0)
+            return true;
     }
     return false;
 }
@@ -456,7 +477,10 @@ ComponentImportResult PrepareVerifiedComponentFiles(
     {
         auto loose_files = ReadComponentFiles(
             [&binary](std::string_view path, std::size_t size) {
-                return ReadFile(binary / fs::path(std::string(path)), size);
+                auto bytes = ReadFile(binary / fs::path(std::string(path)), size);
+                if (!bytes)
+                    bytes = ReadDataFolderFile(path, size);
+                return bytes;
             }, files, error);
         if (loose_files)
             return import(*loose_files);

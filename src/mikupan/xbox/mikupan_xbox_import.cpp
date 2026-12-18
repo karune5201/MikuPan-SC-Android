@@ -12,6 +12,7 @@
 #include "mikupan_xdvdfs.h"
 
 #include "mikupan_xbox_platform.h"
+#include "mikupan/io/mikupan_file_c.h"
 
 extern "C" {
 #include <libavutil/mem.h>
@@ -97,6 +98,24 @@ std::optional<Bytes> ReadFile(const fs::path& path, std::size_t limit)
     file.seekg(0);
     if (!file.read(reinterpret_cast<char*>(bytes.data()), length) ||
         file.peek() != std::char_traits<char>::eof()) {
+        return std::nullopt;
+    }
+    return bytes;
+}
+
+// Reads a loose Xbox source file (e.g. "Media/tim/xb_gallery_...xp2") from the
+// active data folder. The MikuPan_* data helpers are asset-aware, so when the
+// game data lives inside the APK assets the gallery source is served from the
+// zip with no extraction.
+std::optional<Bytes> ReadDataFolderFile(std::string_view relative, std::size_t limit)
+{
+    const std::string name(relative);
+    const auto size = MikuPan_GetDataFileSize(name.c_str());
+    if (size == 0 || static_cast<std::size_t>(size) > limit) {
+        return std::nullopt;
+    }
+    Bytes bytes(static_cast<std::size_t>(size));
+    if (!MikuPan_ReadDataFileRange(name.c_str(), 0, bytes.data(), bytes.size())) {
         return std::nullopt;
     }
     return bytes;
@@ -327,12 +346,18 @@ GalleryImportResult PrepareGalleryAssets(const fs::path& binary,
 
     bool found_source = false;
     const auto read_loose = [&binary](const std::string& path, std::size_t size) {
-        return ReadFile(binary / path, size);
+        auto bytes = ReadFile(binary / path, size);
+        if (!bytes)
+            bytes = ReadDataFolderFile(path, size);
+        return bytes;
     };
     if (!gallery_assets_ready) {
         for (const auto& asset : GalleryFiles) {
             error.clear();
-            if (fs::exists(binary / MediaDirectory / std::string(asset.name), error)) {
+            const std::string relative_asset =
+                std::string(MediaDirectory) + std::string(asset.name);
+            if (fs::exists(binary / MediaDirectory / std::string(asset.name), error)
+                || MikuPan_GetDataFileSize(relative_asset.c_str()) > 0) {
                 found_source = true;
                 break;
             }
