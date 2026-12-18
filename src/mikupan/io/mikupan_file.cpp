@@ -31,7 +31,6 @@
 #ifdef __ANDROID__
 #include <SDL3/SDL_system.h>
 #include <jni.h>
-std::string AndroidExternalMediaDirectory();
 #endif
 
 #include "mikupan/mikupan_memory.h"
@@ -142,6 +141,57 @@ static std::filesystem::path MikuPan_GetDataRoot()
 #endif
 }
 
+#ifdef __ANDROID__
+/* Real, writable Android/media/<package> directory used for compiled output
+ * (Xbox extras importer + runtime caches) even when game data is read from the
+ * read-only APK assets. Mirrors the config loader's helper of the same idea,
+ * but keeps its own copy so it does not depend on that translation unit. */
+static std::string MikuPanAndroidOutputMediaDir()
+{
+    JNIEnv *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (env == nullptr || activity == nullptr)
+    {
+        return {};
+    }
+
+    std::string result;
+    jclass type = env->GetObjectClass(activity);
+    if (type != nullptr)
+    {
+        jmethodID method = env->GetMethodID(
+            type, "getMediaStoragePath", "()Ljava/lang/String;");
+        if (method != nullptr)
+        {
+            jstring value =
+                static_cast<jstring>(env->CallObjectMethod(activity, method));
+            if (env->ExceptionCheck())
+            {
+                env->ExceptionClear();
+                value = nullptr;
+            }
+            if (value != nullptr)
+            {
+                const char *utf = env->GetStringUTFChars(value, nullptr);
+                if (utf != nullptr)
+                {
+                    result = utf;
+                    env->ReleaseStringUTFChars(value, utf);
+                }
+                env->DeleteLocalRef(value);
+            }
+        }
+        if (env->ExceptionCheck())
+        {
+            env->ExceptionClear();
+        }
+        env->DeleteLocalRef(type);
+    }
+    env->DeleteLocalRef(activity);
+    return result;
+}
+#endif
+
 extern "C" bool MikuPan_GetActiveDataRootPath(char *buffer, size_t buffer_size)
 {
     if (buffer == nullptr || buffer_size == 0)
@@ -155,7 +205,7 @@ extern "C" bool MikuPan_GetActiveDataRootPath(char *buffer, size_t buffer_size)
      * importer and the runtime caches still need somewhere real to write, so
      * route them to Android/media/<package>. */
     {
-        const std::string media = AndroidExternalMediaDirectory();
+        const std::string media = MikuPanAndroidOutputMediaDir();
         if (!media.empty())
         {
             if (media.size() + 1 > buffer_size)
