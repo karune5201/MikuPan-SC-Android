@@ -251,7 +251,8 @@ bool HasUnsafeCachePath(const fs::path& binary,
 
 bool WriteFileAtomically(const fs::path& destination,
                          std::span<const std::uint8_t> bytes,
-                         std::string* error_message)
+                         std::string* error_message,
+                         CacheFileValidator validate = nullptr)
 {
     std::error_code error;
     fs::create_directories(destination.parent_path(), error);
@@ -275,6 +276,14 @@ bool WriteFileAtomically(const fs::path& destination,
         if (error_message != nullptr)
             *error_message = "Could not write Xbox component cache file " +
                              temporary.string() + ": " + std::strerror(errno);
+        fs::remove(temporary, error);
+        return false;
+    }
+
+    if (validate && !validate(temporary))
+    {
+        if (error_message != nullptr)
+            *error_message = "Xbox component failed validation.";
         fs::remove(temporary, error);
         return false;
     }
@@ -392,7 +401,8 @@ void NotifyCachePreparationStarted()
 bool WritePreparedComponentCacheFile(const std::filesystem::path& binary,
                                      const std::filesystem::path& destination,
                                      std::span<const std::uint8_t> bytes,
-                                     std::string* error)
+                                     std::string* error,
+                                     CacheFileValidator validate)
 {
     if (error != nullptr)
         error->clear();
@@ -402,7 +412,7 @@ bool WritePreparedComponentCacheFile(const std::filesystem::path& binary,
             *error = "The Xbox component cache path escapes the game binary folder or traverses a reparse point.";
         return false;
     }
-    return WriteFileAtomically(destination, bytes, error);
+    return WriteFileAtomically(destination, bytes, error, validate);
 }
 
 std::optional<std::vector<std::uint8_t>> ReadVerifiedComponentSource(

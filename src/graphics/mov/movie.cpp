@@ -207,7 +207,7 @@ static char *videoDecStack = (char *) 0x006d4100;
 u_int scene_bg_color = 0;
 int isWithAudio = 1;
 char *commandname = NULL;
-char *VERSION = (char *)"1.2";
+char *VERSION = (char *)"1.2.1";
 
 static u_char *mpegWork;
 static u_long128 *viBufData;
@@ -1328,16 +1328,16 @@ int MoviePlay(int scene_no)
 
 #ifdef _WIN32
     if (scene_no == MikuPan::Xbox::ThirdEndingScene)
+    {
         local_path = MikuPan::Xbox::ThirdEndingMoviePath();
+        if (!local_path)
+            return -1;
+    }
 #endif
     path = local_path ? nullptr : FindMoviePath(scene_no, play_mov_no);
     if (!path && !local_path)
     {
         info_log("No movie for scene %d", scene_no);
-#ifdef _WIN32
-        if (scene_no == MikuPan::Xbox::ThirdEndingScene)
-            return -1;
-#endif
         return 0;
     }
 
