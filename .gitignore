@@ -35,3 +35,6 @@ cmake-build-android-*/
 /resources/shaders/dxil
 /tools/sgdstitch/.vs
 /.claude
+
+# Optional bundled game data (large, do not commit)
+android/assets_binary/

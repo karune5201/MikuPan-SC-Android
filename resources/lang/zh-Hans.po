@@ -3702,3 +3702,6 @@ msgstr "已删除"
 
 msgid "Adjusts right-half swipe and aim stick speed."
 msgstr "调节右半屏滑动与视角摇杆的转动速度。"
+
+msgid "Android port & build: Karune"
+msgstr "安卓移植与编译：Karune"

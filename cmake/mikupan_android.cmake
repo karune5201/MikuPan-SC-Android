@@ -280,27 +280,19 @@ else()
     set(MIKUPAN_ANDROID_SDL_JAR_DEPENDS MikuPan-SDL3-jar)
 endif()
 
-set(MIKUPAN_ANDROID_DEBUG_KEYSTORE
-        "${CMAKE_BINARY_DIR}/MikuPan-debug-keystore_debug.keystore")
-add_custom_command(
-        OUTPUT "${MIKUPAN_ANDROID_DEBUG_KEYSTORE}"
-        COMMAND "${CMAKE_COMMAND}" -E rm -f
-                "${MIKUPAN_ANDROID_DEBUG_KEYSTORE}"
-        COMMAND "${KEYTOOL_BIN}" -genkeypair
-                -keystore "${MIKUPAN_ANDROID_DEBUG_KEYSTORE}"
-                -storepass android
-                -alias androiddebugkey
-                -keypass android
-                -keyalg RSA
-                -keysize 2048
-                -validity 10000
-                -dname "C=US, O=Android, CN=Android Debug"
-                -noprompt
-        VERBATIM)
+# Unified signing key: a fixed keystore committed to the repo so every build is
+# signed with the same key and can overwrite-install the previous one. Override
+# with -DMIKUPAN_ANDROID_KEYSTORE=/path/to/your.keystore (store/key pass: android).
+set(MIKUPAN_ANDROID_KEYSTORE "${CMAKE_SOURCE_DIR}/mikupan-debug.keystore"
+        CACHE FILEPATH "APK signing keystore (store/key password: android)")
+set(MIKUPAN_ANDROID_DEBUG_KEYSTORE "${MIKUPAN_ANDROID_KEYSTORE}")
+if(NOT EXISTS "${MIKUPAN_ANDROID_KEYSTORE}")
+    message(FATAL_ERROR "APK signing keystore not found: ${MIKUPAN_ANDROID_KEYSTORE}")
+endif()
 add_custom_target(MikuPan-debug-keystore
-        DEPENDS "${MIKUPAN_ANDROID_DEBUG_KEYSTORE}")
+        DEPENDS "${MIKUPAN_ANDROID_KEYSTORE}")
 set_property(TARGET MikuPan-debug-keystore PROPERTY OUTPUT
-        "${MIKUPAN_ANDROID_DEBUG_KEYSTORE}")
+        "${MIKUPAN_ANDROID_KEYSTORE}")
 
 sdl_android_link_resources(MikuPan-apk-linked
         MANIFEST "${MIKUPAN_ANDROID_MANIFEST}"
@@ -497,6 +489,33 @@ if(MIKUPAN_ANDROID_LIBCXX_SHARED)
                     "lib/${ANDROID_ABI}/libc++_shared.so")
 endif()
 
+# Optional: bundle game data (IMG_HD.BIN + IMG_BD.BIN, and anything else the
+# runtime expects) into the APK as assets/binary, STORED (uncompressed) so the
+# runtime can map each file through AAsset_openFileDescriptor. Provide the files
+# in android/assets_binary/ (or -DMIKUPAN_ANDROID_GAME_DIR=/path). With no such
+# folder the build stays game-less and reads the shared media directory instead.
+set(MIKUPAN_ANDROID_GAME_DIR "" CACHE PATH
+        "Folder with IMG_HD.BIN+IMG_BD.BIN to bundle into APK assets/binary")
+set(MIKUPAN_ANDROID_ASSET_GAME_COMMANDS)
+if(NOT MIKUPAN_ANDROID_GAME_DIR)
+    set(MIKUPAN_ANDROID_GAME_DIR "${CMAKE_SOURCE_DIR}/android/assets_binary")
+endif()
+if(EXISTS "${MIKUPAN_ANDROID_GAME_DIR}")
+    message(STATUS
+            "Bundling game data into APK assets/binary from: "
+            "${MIKUPAN_ANDROID_GAME_DIR}")
+    list(APPEND MIKUPAN_ANDROID_ASSET_GAME_COMMANDS
+            COMMAND "${CMAKE_COMMAND}" -E copy_directory
+                    "${MIKUPAN_ANDROID_GAME_DIR}"
+                    "assets/binary"
+            COMMAND "${ZIP_BIN}" -0 -u -r -q
+                    "${MIKUPAN_ANDROID_UNALIGNED_APK}"
+                    "assets/binary")
+else()
+    message(STATUS
+            "No bundled game data: build stays game-less (reads shared storage).")
+endif()
+
 add_custom_command(
         OUTPUT "${MIKUPAN_ANDROID_UNALIGNED_APK}"
         COMMAND "${CMAKE_COMMAND}" -E remove_directory "lib"
@@ -531,6 +550,7 @@ add_custom_command(
         COMMAND "${ZIP_BIN}" -u -r -q
                 "${MIKUPAN_ANDROID_UNALIGNED_APK}"
                 "assets"
+        ${MIKUPAN_ANDROID_ASSET_GAME_COMMANDS}
         DEPENDS
                 MikuPan-apk-linked
                 MikuPan-dex

@@ -561,6 +561,7 @@ void MikuPan_UiMenuBar(void)
         igSeparator();
         igText(MikuPan_Translate("Version: %s"), MIKUPAN_DISPLAY_VERSION);
         igText(MikuPan_Translate("Author: %s"), MIKUPAN_AUTHOR);
+        igText("%s", MikuPan_Translate("Android port & build: Karune"));
         igTextLinkOpenURL(MikuPan_Translate("GitHub repository"), MIKUPAN_REPOSITORY_URL);
         if (igButton(MikuPan_Translate("Copy version to clipboard"), ImVec2{0.0f, 0.0f}))
         {

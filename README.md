@@ -195,7 +195,7 @@ Media/tim/xb_gallery_pic20.xp2
 准备 Windows C/C++ 编译工具链、CMake 3.25 或更新版本、Ninja 和 Git。可使用 MinGW-w64 GCC，或在已配置 MSVC 开发环境的终端中构建。依赖由 CMake 配置过程自动获取。
 
 ```powershell
-git clone --branch main https://github.com/kasumi-ko/MikuPan-SimplifiedChinese.git
+git clone --branch main https://github.com/karune5201/MikuPan-SimplifiedChinese.git
 cd MikuPan-SimplifiedChinese
 
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_EU_VERSION=OFF
