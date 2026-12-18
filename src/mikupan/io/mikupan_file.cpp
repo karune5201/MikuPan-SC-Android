@@ -200,21 +200,30 @@ extern "C" bool MikuPan_GetActiveDataRootPath(char *buffer, size_t buffer_size)
     }
 
 #ifdef __ANDROID__
-    /* Working / compiled root: this must always be a real writable directory.
-     * When the game data itself is read from the APK assets, the Xbox extras
-     * importer and the runtime caches still need somewhere real to write, so
-     * route them to Android/media/<package>. */
+    /* Compiled output (Xbox extras importer + runtime caches) must live in a
+     * real writable directory. When the game data is read from the read-only
+     * APK assets (or a SAF content:// tree) the data root is not writable, so
+     * route compiled output to Android/media/<package>. When the game data
+     * itself sits in a real directory, keep writing next to it as before. */
     {
-        const std::string media = MikuPanAndroidOutputMediaDir();
-        if (!media.empty())
+        const char *folder = MikuPan_GetActiveDataFolder();
+        const bool read_only_source =
+            folder != nullptr
+            && (std::strncmp(folder, "assets://", 9) == 0
+                || std::strncmp(folder, "content://", 10) == 0);
+        if (read_only_source)
         {
-            if (media.size() + 1 > buffer_size)
+            const std::string media = MikuPanAndroidOutputMediaDir();
+            if (!media.empty())
             {
-                buffer[0] = '\0';
-                return false;
+                if (media.size() + 1 > buffer_size)
+                {
+                    buffer[0] = '\0';
+                    return false;
+                }
+                std::memcpy(buffer, media.c_str(), media.size() + 1);
+                return true;
             }
-            std::memcpy(buffer, media.c_str(), media.size() + 1);
-            return true;
         }
     }
 #endif
@@ -519,13 +528,17 @@ const char *MikuPan_AndroidAssetsDataFolder(void)
     {
         const std::string hd = std::string(folder) + "IMG_HD.BIN";
         const std::string bd = std::string(folder) + "IMG_BD.BIN";
-        if (MikuPan_GetSdlFileSize(hd.c_str()) > 0
-            && MikuPan_GetSdlFileSize(bd.c_str()) > 0)
+        const u_int hd_size = MikuPan_GetSdlFileSize(hd.c_str());
+        const u_int bd_size = MikuPan_GetSdlFileSize(bd.c_str());
+        info_log("[assets] probe %s: IMG_HD=%u IMG_BD=%u", folder, hd_size,
+                 bd_size);
+        if (hd_size > 0 && bd_size > 0)
         {
             found = folder;
             return found;
         }
     }
+    info_log("[assets] no bundled game data under APK assets");
     return nullptr;
 }
 #endif
@@ -904,6 +917,9 @@ static bool MikuPan_PrepareJapaneseIndex()
     }
     if (MikuPan_GetDataFileSize("IMG_HD.BIN") != jp_size)
     {
+        info_log("[data] JP index rejected: IMG_HD.BIN size=%llu expected=%llu",
+                 (unsigned long long)MikuPan_GetDataFileSize("IMG_HD.BIN"),
+                 (unsigned long long)jp_size);
         return false;
     }
 
@@ -919,19 +935,26 @@ static bool MikuPan_PrepareJapaneseIndex()
         const uint64_t offset = uint64_t(SDL_Swap32LE(entry.start)) * sector_size;
         if (offset > archive_size || SDL_Swap32LE(entry.size) > archive_size - offset)
         {
+            info_log("[data] JP index rejected: entry offset=%llu size=%u "
+                     "archive=%llu",
+                     (unsigned long long)offset, SDL_Swap32LE(entry.size),
+                     (unsigned long long)archive_size);
             return false;
         }
     }
 
     // The JP message bank has 53 category offsets in its leading table.
     const auto& message = entries[IG_MSG_OBJ];
-    uint32_t first_offset;
+    uint32_t first_offset = 0;
     if (SDL_Swap32LE(message.size) < message_table_size
         || !MikuPan_ReadDataFileRange("IMG_BD.BIN",
                                     int64_t(SDL_Swap32LE(message.start)) * sector_size,
                                     &first_offset, sizeof(first_offset))
         || SDL_Swap32LE(first_offset) != message_table_size)
     {
+        info_log("[data] JP index rejected: message bank header invalid "
+                 "(size=%u first=%u)",
+                 SDL_Swap32LE(message.size), SDL_Swap32LE(first_offset));
         return false;
     }
 
@@ -963,9 +986,17 @@ extern "C" bool MikuPan_HasRequiredDataFiles(char *missing_file,
         "IMG_BD.BIN",
     };
 
+    info_log("[data] required-data check root=%s",
+             MikuPan_GetDataRoot().generic_string().c_str());
+
     for (const char *required_file : required_files)
     {
-        if (!MikuPan_DataPathExistsNoPrompt(required_file))
+        const bool present = MikuPan_DataPathExistsNoPrompt(required_file);
+        info_log("[data] %s present=%d at %s", required_file, present ? 1 : 0,
+                 (MikuPan_GetDataRoot() / required_file)
+                     .generic_string()
+                     .c_str());
+        if (!present)
         {
             if (missing_file != nullptr && missing_file_size > 0)
             {
