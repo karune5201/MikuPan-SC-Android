@@ -31,6 +31,7 @@
 #ifdef __ANDROID__
 #include <SDL3/SDL_system.h>
 #include <jni.h>
+std::string AndroidExternalMediaDirectory();
 #endif
 
 #include "mikupan/mikupan_memory.h"
@@ -147,6 +148,26 @@ extern "C" bool MikuPan_GetActiveDataRootPath(char *buffer, size_t buffer_size)
     {
         return false;
     }
+
+#ifdef __ANDROID__
+    /* Working / compiled root: this must always be a real writable directory.
+     * When the game data itself is read from the APK assets, the Xbox extras
+     * importer and the runtime caches still need somewhere real to write, so
+     * route them to Android/media/<package>. */
+    {
+        const std::string media = AndroidExternalMediaDirectory();
+        if (!media.empty())
+        {
+            if (media.size() + 1 > buffer_size)
+            {
+                buffer[0] = '\0';
+                return false;
+            }
+            std::memcpy(buffer, media.c_str(), media.size() + 1);
+            return true;
+        }
+    }
+#endif
 
     const std::string path = MikuPan_PathUtf8(MikuPan_GetDataRoot());
     if (path.size() + 1 > buffer_size)

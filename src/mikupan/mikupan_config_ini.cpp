@@ -918,13 +918,16 @@ extern "C" void MikuPan_LoadConfiguration(const char *filename)
      * folder path: when the APK carries the game, it starts without asking
      * for a folder. Without bundled data the configured folder stays in
      * use, and the missing-data dialog asks the player to pick one. */
+    bool assets_bundled = false;
     if (const char *assets_folder = MikuPan_AndroidAssetsDataFolder())
     {
         std::strncpy(mikupan_configuration.data_folder, assets_folder,
                      sizeof(mikupan_configuration.data_folder) - 1);
         mikupan_configuration.data_folder
             [sizeof(mikupan_configuration.data_folder) - 1] = '\0';
-        info_log("Using game data bundled in APK assets: %s", assets_folder);
+        assets_bundled = true;
+        info_log("Using game data bundled in APK assets (priority): %s",
+                 assets_folder);
     }
 
     /* Android/media/<package> is reachable from file managers on Android 11+
@@ -937,6 +940,14 @@ extern "C" void MikuPan_LoadConfiguration(const char *filename)
     std::filesystem::path found;
     auto adopt_found = [&](const std::filesystem::path& dir, const char *label)
     {
+        /* Bundled assets win: a build that ships the game keeps reading from
+         * the APK. The external Android/media/<package> folder is only
+         * adopted when the APK carries no game data of its own - that is the
+         * GitHub release, where the player supplies their own files. */
+        if (assets_bundled)
+        {
+            return;
+        }
         const std::string folder = dir.string();
         std::strncpy(mikupan_configuration.data_folder, folder.c_str(),
                      sizeof(mikupan_configuration.data_folder) - 1);
